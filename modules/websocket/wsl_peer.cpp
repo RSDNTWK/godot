@@ -503,6 +503,7 @@ Error WSLPeer::connect_to_url(const String &p_url, const Ref<TLSOptions> &p_opti
 		scheme = "ws://";
 	}
 	ERR_FAIL_COND_V_MSG(scheme != "ws://" && scheme != "wss://", ERR_INVALID_PARAMETER, vformat("Invalid protocol: \"%s\" (must be either \"ws://\" or \"wss://\").", scheme));
+	ERR_FAIL_COND_V_MSG(scheme != "wss://" && p_options.is_valid() && !p_options->get_post_quantum_groups().is_empty(), ERR_INVALID_PARAMETER, "Post-quantum TLS groups require a wss:// URL.");
 
 	use_tls = false;
 	if (scheme == "wss://") {

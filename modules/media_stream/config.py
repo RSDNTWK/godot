@@ -3,4 +3,4 @@ def can_build(env, platform):
 
 
 def configure(env):
-    env.module_add_dependencies("media_stream", ["mbedtls"])
+    env.module_add_dependencies("media_stream", [env["tls_backend"]])

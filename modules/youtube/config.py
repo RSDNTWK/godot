@@ -4,7 +4,7 @@ def can_build(env, platform):
 
 
 def configure(env):
-    env.module_add_dependencies("youtube", ["mbedtls", "media_stream"])
+    env.module_add_dependencies("youtube", [env["tls_backend"], "media_stream"])
 
 
 def get_doc_classes():

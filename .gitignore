@@ -397,3 +397,4 @@ $RECYCLE.BIN/
 *.lnk
 *.generated.props
 /build
+/thirdparty/openssl-build/

@@ -339,6 +339,8 @@ opts.Add(BoolVariable("builtin_libwebp", "Use the built-in libwebp library", Tru
 opts.Add(BoolVariable("builtin_opus", "Use the built-in Opus library", True))
 opts.Add(BoolVariable("builtin_wslay", "Use the built-in wslay library", True))
 opts.Add(BoolVariable("builtin_mbedtls", "Use the built-in mbedTLS library", True))
+opts.Add(EnumVariable("tls_backend", "TLS and core cryptography backend", "openssl", ["openssl", "mbedtls"]))
+opts.Add("openssl_dir", "Override the target OpenSSL 3.5 SDK prefix", "")
 opts.Add(BoolVariable("builtin_miniupnpc", "Use the built-in miniupnpc library", True))
 opts.Add(BoolVariable("builtin_openxr", "Use the built-in OpenXR library", True))
 opts.Add(BoolVariable("builtin_pcre2", "Use the built-in PCRE2 library", True))
@@ -702,6 +704,16 @@ if env["scu_build"]:
 # Must happen after the flags' definition, as configure is when most flags
 # are actually handled to change compile options, etc.
 detect.configure(env)
+
+if env["tls_backend"] == "openssl" and not env["openssl_dir"]:
+    sdk_target = f'{env["platform"]}-{env["arch"]}'
+    if env["platform"] == "windows":
+        sdk_target += "-mingw" if env["use_mingw"] else "-msvc"
+    elif env["platform"] == "web":
+        sdk_target += "-threads" if env["threads"] else "-nothreads"
+    elif env.get("simulator"):
+        sdk_target += "-simulator"
+    env["openssl_dir"] = env.Dir(f"#thirdparty/openssl-build/{sdk_target}").abspath
 
 platform_string = env["platform"]
 if env.get("simulator"):

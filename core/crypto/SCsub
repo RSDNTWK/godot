@@ -5,6 +5,13 @@ Import("env")
 
 env_crypto = env.Clone()
 
+if env["tls_backend"] == "openssl":
+    if not env["module_openssl_enabled"]:
+        raise RuntimeError("tls_backend=openssl requires module_openssl_enabled=yes")
+    env_crypto.Prepend(CPPPATH=[env.Dir(env["openssl_dir"]).Dir("include")])
+    env_crypto.add_source_files(env.core_sources, [file for file in env_crypto.Glob("*.cpp") if file.name != "crypto_core.cpp"])
+    Return()
+
 is_builtin = env["builtin_mbedtls"]
 has_module = env["module_mbedtls_enabled"]
 thirdparty_obj = []
@@ -58,7 +65,7 @@ elif is_builtin:
 
 core_obj = []
 
-env_crypto.add_source_files(core_obj, "*.cpp")
+env_crypto.add_source_files(core_obj, [file for file in env_crypto.Glob("*.cpp") if file.name != "crypto_core_openssl.cpp"])
 env.core_sources += core_obj
 
 # Needed to force rebuilding the core files when the thirdparty library is updated.

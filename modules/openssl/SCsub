@@ -1,0 +1,22 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+Import("env")
+Import("env_modules")
+
+sdk = env.Dir(env["openssl_dir"])
+include = sdk.Dir("include")
+lib = sdk.Dir("lib")
+msvc = env["platform"] == "windows" and not env["use_mingw"]
+filenames = ("libssl.lib", "libcrypto.lib") if msvc else ("libssl.a", "libcrypto.a")
+libraries = [lib.File(filename) for filename in filenames]
+if not include.File("openssl/ssl.h").exists() or any(not library.exists() for library in libraries):
+    raise RuntimeError(
+        f"OpenSSL SDK missing at {sdk.abspath}. Install a matching OpenSSL 3.5 SDK there or set openssl_dir "
+        "to a prefix containing include/openssl/ssl.h and static libssl and libcrypto in lib/."
+    )
+
+env_openssl = env_modules.Clone()
+env_openssl.Prepend(CPPPATH=[include])
+env_openssl.add_source_files(env.modules_sources, "*.cpp")
+env.Append(LIBS=libraries)

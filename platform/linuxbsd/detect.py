@@ -308,7 +308,7 @@ def configure(env: "SConsEnvironment"):
     if not env["builtin_libjpeg_turbo"]:
         env.ParseConfig("pkg-config libturbojpeg --cflags --libs")
 
-    if not env["builtin_mbedtls"]:
+    if env["tls_backend"] == "mbedtls" and not env["builtin_mbedtls"]:
         # mbedTLS only provides a pkgconfig file since 3.6.0, but we still support 2.28.x,
         # so fallback to manually specifying LIBS if it fails.
         if os.system("pkg-config --exists mbedtls") == 0:  # 0 means found
