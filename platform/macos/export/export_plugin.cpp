@@ -271,6 +271,9 @@ String EditorExportPlatformMacOS::get_export_option_warning(const EditorExportPr
 }
 
 bool EditorExportPlatformMacOS::get_export_option_visibility(const EditorExportPreset *p_preset, const String &p_option) const {
+	if (!get_pck_7zip_export_option_visibility(p_preset, p_option)) {
+		return false;
+	}
 	// Hide irrelevant code signing options.
 	if (p_preset) {
 		int codesign_tool = p_preset->get("codesign/codesign");
@@ -473,6 +476,7 @@ static const DataCollectionInfo data_collect_purpose_info[] = {
 };
 
 void EditorExportPlatformMacOS::get_export_options(List<ExportOption> *r_options) const {
+	add_pck_7zip_export_options(r_options);
 #ifdef MACOS_ENABLED
 	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "export/distribution_type", PROPERTY_HINT_ENUM, "Testing,Distribution,App Store"), 1, true));
 #else

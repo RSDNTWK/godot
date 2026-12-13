@@ -50,14 +50,12 @@ Error FileAccessPatched::_apply_patch() const {
 		uint64_t total_usec_start = OS::get_singleton()->get_ticks_usec();
 		uint64_t io_usec_start = OS::get_singleton()->get_ticks_usec();
 
-		Ref<FileAccess> patch_file = FileAccess::open(delta_patch.pack, FileAccess::READ, &err);
-		ERR_FAIL_COND_V(err != OK, err);
-
-		patch_file->seek(delta_patch.offset);
-		ERR_FAIL_COND_V(patch_file->get_error() != OK, patch_file->get_error());
-
+		// Read this delta directly through the pack entry decoder. Looking up its
+		// resource path through PackedData would recursively apply the same patch.
+		Ref<FileAccess> patch_file(memnew(FileAccessPack(path, delta_patch, decryption_key)));
+		ERR_FAIL_COND_V(!patch_file->is_open(), ERR_FILE_CANT_OPEN);
 		Vector<uint8_t> patch_data = patch_file->get_buffer(delta_patch.size);
-		ERR_FAIL_COND_V(patch_data.is_empty(), ERR_FILE_CANT_READ);
+		ERR_FAIL_COND_V(patch_data.is_empty() || uint64_t(patch_data.size()) != delta_patch.size, ERR_FILE_CANT_READ);
 
 		uint64_t io_usec_end = OS::get_singleton()->get_ticks_usec();
 		uint64_t decode_usec_start = OS::get_singleton()->get_ticks_usec();
@@ -93,7 +91,7 @@ bool FileAccessPatched::_try_apply_patch() const {
 	return last_error == OK;
 }
 
-Error FileAccessPatched::open_custom(const Ref<FileAccess> &p_old_file) {
+Error FileAccessPatched::open_custom(const Ref<FileAccess> &p_old_file, const Vector<uint8_t> &p_decryption_key) {
 	close();
 
 	if (!p_old_file->is_open()) {
@@ -102,6 +100,7 @@ Error FileAccessPatched::open_custom(const Ref<FileAccess> &p_old_file) {
 	}
 
 	old_file = p_old_file;
+	decryption_key = p_decryption_key;
 
 	return OK;
 }
@@ -188,6 +187,7 @@ void FileAccessPatched::flush() {
 
 void FileAccessPatched::close() {
 	old_file = Ref<FileAccess>();
+	decryption_key.clear();
 	patched_file = Ref<FileAccessMemory>();
 	patched_file_data.clear();
 	last_error = OK;

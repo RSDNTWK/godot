@@ -61,6 +61,7 @@ private:
 	uint32_t buffer_size = 0;
 	uint64_t mix_count = 0;
 	uint64_t mix_frames = 0;
+	uint64_t driver_frames = 0;
 #ifdef DEBUG_ENABLED
 	SafeNumeric<uint64_t> prof_time;
 #endif
@@ -227,6 +228,13 @@ public:
 	bool thread_has_channel_mix_buffer(int p_bus, int p_buffer) const;
 	AudioFrame *thread_get_channel_mix_buffer(int p_bus, int p_buffer);
 	int thread_get_mix_buffer_size() const;
+	// Native playback clocks call these while holding the audio-driver lock.
+	uint64_t thread_get_mix_frame_count() const { return mix_frames; }
+	struct OutputFrameClock {
+		uint64_t delivered_frames = 0;
+		double since_mix = 0.0;
+	};
+	OutputFrameClock thread_get_output_frame_clock() const;
 	int thread_find_bus_index(const StringName &p_name);
 
 #ifdef DEBUG_ENABLED
@@ -297,6 +305,7 @@ public:
 	void set_playback_all_bus_volumes_linear(Ref<AudioStreamPlayback> p_playback, Vector<AudioFrame> p_volumes);
 	void set_playback_pitch_scale(Ref<AudioStreamPlayback> p_playback, float p_pitch_scale);
 	void set_playback_paused(Ref<AudioStreamPlayback> p_playback, bool p_paused);
+	void seek_paused_playback_stream(Ref<AudioStreamPlayback> p_playback, float p_seconds);
 	void set_playback_highshelf_params(Ref<AudioStreamPlayback> p_playback, float p_gain, float p_attenuation_cutoff_hz);
 
 	bool is_playback_active(Ref<AudioStreamPlayback> p_playback);

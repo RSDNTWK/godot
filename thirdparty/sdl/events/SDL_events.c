@@ -116,7 +116,6 @@ typedef struct SDL2_SysWMmsg
 
 static SDL_EventWatchList SDL_event_watchers;
 static SDL_AtomicInt SDL_sentinel_pending;
-static Uint32 SDL_last_event_id = 0;
 
 typedef struct
 {
@@ -1090,8 +1089,6 @@ static int SDL_AddEvent(SDL_Event *event)
         SDL_EventQ.max_events_seen = final_count;
     }
 
-    ++SDL_last_event_id;
-
     return 1;
 }
 
@@ -1149,6 +1146,7 @@ static int SDL_PeepEventsInternal(SDL_Event *events, int numevents, SDL_EventAct
                                   Uint32 minType, Uint32 maxType, bool include_sentinel)
 {
     int i, used, sentinels_expected = 0;
+    bool wakeup = false;
 
     // Lock the event queue
     used = 0;
@@ -1171,7 +1169,12 @@ static int SDL_PeepEventsInternal(SDL_Event *events, int numevents, SDL_EventAct
                 return -1;
             }
             for (i = 0; i < numevents; ++i) {
-                used += SDL_AddEvent(&events[i]);
+                if (SDL_AddEvent(&events[i])) {
+                    if (events[i].type != SDL_EVENT_POLL_SENTINEL) {
+                        wakeup = true;
+                    }
+                    ++used;
+                }
             }
         } else {
             SDL_EventEntry *entry, *next;
@@ -1209,7 +1212,7 @@ static int SDL_PeepEventsInternal(SDL_Event *events, int numevents, SDL_EventAct
     }
     SDL_UnlockMutex(SDL_EventQ.lock);
 
-    if (used > 0 && action == SDL_ADDEVENT) {
+    if (wakeup) {
         SDL_SendWakeupEvent();
     }
 
@@ -1552,113 +1555,135 @@ bool SDL_PollEvent(SDL_Event *event)
     return SDL_WaitEventTimeoutNS(event, 0);
 }
 
-// #ifndef SDL_PLATFORM_ANDROID
+#if 0 // Godot supplies the event loop and window backend.
+static Sint64 SDL_events_get_polling_interval(void)
+{
+    Sint64 poll_intervalNS = SDL_MAX_SINT64;
 
-// static Sint64 SDL_events_get_polling_interval(void)
-// {
-//     Sint64 poll_intervalNS = SDL_MAX_SINT64;
+#ifndef SDL_JOYSTICK_DISABLED
+    if (SDL_WasInit(SDL_INIT_JOYSTICK) && SDL_update_joysticks) {
+        if (SDL_JoysticksOpened()) {
+            // If we have joysticks open, we need to poll rapidly for events
+            poll_intervalNS = SDL_min(poll_intervalNS, EVENT_POLL_INTERVAL_NS);
+        } else {
+            // If not, just poll every few seconds to enumerate new joysticks
+            poll_intervalNS = SDL_min(poll_intervalNS, ENUMERATION_POLL_INTERVAL_NS);
+        }
+    }
+#endif
 
-// #ifndef SDL_JOYSTICK_DISABLED
-//     if (SDL_WasInit(SDL_INIT_JOYSTICK) && SDL_update_joysticks) {
-//         if (SDL_JoysticksOpened()) {
-//             // If we have joysticks open, we need to poll rapidly for events
-//             poll_intervalNS = SDL_min(poll_intervalNS, EVENT_POLL_INTERVAL_NS);
-//         } else {
-//             // If not, just poll every few seconds to enumerate new joysticks
-//             poll_intervalNS = SDL_min(poll_intervalNS, ENUMERATION_POLL_INTERVAL_NS);
-//         }
-//     }
-// #endif
+#ifndef SDL_SENSOR_DISABLED
+    if (SDL_WasInit(SDL_INIT_SENSOR) && SDL_update_sensors && SDL_SensorsOpened()) {
+        // If we have sensors open, we need to poll rapidly for events
+        poll_intervalNS = SDL_min(poll_intervalNS, EVENT_POLL_INTERVAL_NS);
+    }
+#endif
 
-// #ifndef SDL_SENSOR_DISABLED
-//     if (SDL_WasInit(SDL_INIT_SENSOR) && SDL_update_sensors && SDL_SensorsOpened()) {
-//         // If we have sensors open, we need to poll rapidly for events
-//         poll_intervalNS = SDL_min(poll_intervalNS, EVENT_POLL_INTERVAL_NS);
-//     }
-// #endif
+#ifdef SDL_PLATFORM_UNIX
+    if (SDL_HasActiveTrays()) {
+        // Tray events on *nix platforms run separately from window system events, and need periodic polling
+        poll_intervalNS = SDL_min(poll_intervalNS, TRAY_POLL_INTERVAL_NS);
+    }
+#endif
 
-// #ifdef SDL_PLATFORM_UNIX
-//     if (SDL_HasActiveTrays()) {
-//         // Tray events on *nix platforms run separately from window system events, and need periodic polling
-//         poll_intervalNS = SDL_min(poll_intervalNS, TRAY_POLL_INTERVAL_NS);
-//     }
-// #endif
+#ifdef SDL_USE_LIBDBUS
+    // Wake periodically to pump DBus events
+    poll_intervalNS = SDL_min(poll_intervalNS, DBUS_POLL_INTERVAL_NS);
+#endif
+    return poll_intervalNS;
+}
 
-// #ifdef SDL_USE_LIBDBUS
-//     // Wake periodically to pump DBus events
-//     poll_intervalNS = SDL_min(poll_intervalNS, DBUS_POLL_INTERVAL_NS);
-// #endif
-//     return poll_intervalNS;
-// }
+#ifndef SDL_PLATFORM_ANDROID
 
-// static int SDL_WaitEventTimeout_Device(SDL_VideoDevice *_this, SDL_Window *wakeup_window, SDL_Event *event, Uint64 start, Sint64 timeoutNS)
-// {
-//     Sint64 loop_timeoutNS = timeoutNS;
-//     Sint64 poll_intervalNS = SDL_events_get_polling_interval();
+static bool SDL_HasMainThreadCallbacks(void)
+{
+    bool result = false;
 
-//     for (;;) {
-//         int status;
-//         /* Pump events on entry and each time we wake to ensure:
-//            a) All pending events are batch processed after waking up from a wait
-//            b) Waiting can be completely skipped if events are already available to be pumped
-//            c) Periodic processing that takes place in some platform PumpEvents() functions happens
-//            d) Signals received in WaitEventTimeout() are turned into SDL events
-//         */
-//         SDL_PumpEventsInternal(true);
+    SDL_LockMutex(SDL_main_callbacks_lock);
+    if (SDL_main_callbacks_head) {
+        result = true;
+    }
+    SDL_UnlockMutex(SDL_main_callbacks_lock);
 
-//         status = SDL_PeepEvents(event, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST);
-//         if (status < 0) {
-//             // Got an error: return
-//             break;
-//         }
-//         if (status > 0) {
-//             // There is an event, we can return.
-//             return 1;
-//         }
-//         // No events found in the queue, call WaitEventTimeout to wait for an event.
-//         if (timeoutNS > 0) {
-//             Sint64 elapsed = SDL_GetTicksNS() - start;
-//             if (elapsed >= timeoutNS) {
-//                 return 0;
-//             }
-//             loop_timeoutNS = (timeoutNS - elapsed);
-//         }
-//         // Adjust the timeout for any polling requirements we currently have.
-//         if (poll_intervalNS != SDL_MAX_SINT64) {
-//             if (loop_timeoutNS >= 0) {
-//                 loop_timeoutNS = SDL_min(loop_timeoutNS, poll_intervalNS);
-//             } else {
-//                 loop_timeoutNS = poll_intervalNS;
-//             }
-//         }
-//         SDL_SetAtomicPointer(&_this->wakeup_window, wakeup_window);
-//         status = _this->WaitEventTimeout(_this, loop_timeoutNS);
-//         SDL_SetAtomicPointer(&_this->wakeup_window, NULL);
-//         if (status == 0 && poll_intervalNS != SDL_MAX_SINT64 && loop_timeoutNS == poll_intervalNS) {
-//             // We may have woken up to poll. Try again
-//             continue;
-//         } else if (status <= 0) {
-//             // There is either an error or the timeout is elapsed: return
-//             return status;
-//         }
-//         /* An event was found and pumped into the SDL events queue. Continue the loop
-//           to let SDL_PeepEvents pick it up .*/
-//     }
-//     return 0;
-// }
+    return result;
+}
 
-// static SDL_Window *SDL_find_active_window(SDL_VideoDevice *_this)
-// {
-//     SDL_Window *window;
-//     for (window = _this->windows; window; window = window->next) {
-//         if (!window->is_destroying) {
-//             return window;
-//         }
-//     }
-//     return NULL;
-// }
+static int SDL_WaitEventTimeout_Device(SDL_VideoDevice *_this, SDL_Window *wakeup_window, SDL_Event *event, Uint64 start, Sint64 timeoutNS)
+{
+    Sint64 loop_timeoutNS = timeoutNS;
+    Sint64 poll_intervalNS = SDL_events_get_polling_interval();
 
-// #endif // !SDL_PLATFORM_ANDROID
+    for (;;) {
+        int status;
+        /* Pump events on entry and each time we wake to ensure:
+           a) All pending events are batch processed after waking up from a wait
+           b) Waiting can be completely skipped if events are already available to be pumped
+           c) Periodic processing that takes place in some platform PumpEvents() functions happens
+           d) Signals received in WaitEventTimeout() are turned into SDL events
+        */
+        SDL_PumpEventsInternal(true);
+
+        status = SDL_PeepEvents(event, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST);
+        if (status < 0) {
+            // Got an error: return
+            break;
+        }
+        if (status > 0) {
+            // There is an event, we can return.
+            return 1;
+        }
+        // No events found in the queue, call WaitEventTimeout to wait for an event.
+        if (timeoutNS > 0) {
+            Sint64 elapsed = SDL_GetTicksNS() - start;
+            if (elapsed >= timeoutNS) {
+                return 0;
+            }
+            loop_timeoutNS = (timeoutNS - elapsed);
+        }
+        // Adjust the timeout for any polling requirements we currently have.
+        if (poll_intervalNS != SDL_MAX_SINT64) {
+            if (loop_timeoutNS >= 0) {
+                loop_timeoutNS = SDL_min(loop_timeoutNS, poll_intervalNS);
+            } else {
+                loop_timeoutNS = poll_intervalNS;
+            }
+        }
+        SDL_SetAtomicPointer(&_this->wakeup_window, wakeup_window);
+        // Check again before waiting: another thread might have added an event
+        // or a main thread callback before wakeup_window was set
+        if (SDL_PeepEvents(NULL, 0, SDL_PEEKEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) > 0 ||
+            SDL_HasMainThreadCallbacks()) {
+            SDL_SetAtomicPointer(&_this->wakeup_window, NULL);
+            continue;
+        }
+        status = _this->WaitEventTimeout(_this, loop_timeoutNS);
+        SDL_SetAtomicPointer(&_this->wakeup_window, NULL);
+        if (status == 0 && poll_intervalNS != SDL_MAX_SINT64 && loop_timeoutNS == poll_intervalNS) {
+            // We may have woken up to poll. Try again
+            continue;
+        } else if (status <= 0) {
+            // There is either an error or the timeout is elapsed: return
+            return status;
+        }
+        /* An event was found and pumped into the SDL events queue. Continue the loop
+          to let SDL_PeepEvents pick it up .*/
+    }
+    return 0;
+}
+
+static SDL_Window *SDL_find_active_window(SDL_VideoDevice *_this)
+{
+    SDL_Window *window;
+    for (window = _this->windows; window; window = window->next) {
+        if (!window->is_destroying) {
+            return window;
+        }
+    }
+    return NULL;
+}
+
+#endif // !SDL_PLATFORM_ANDROID
+#endif
 
 bool SDL_WaitEvent(SDL_Event *event)
 {
@@ -1743,14 +1768,18 @@ bool SDL_WaitEventTimeoutNS(SDL_Event *event, Sint64 timeoutNS)
             return true;
         }
 
-        Uint64 delay = -1;
+        // Wake up periodically if joysticks or sensors need to be polled
+        Sint64 delay = SDL_events_get_polling_interval();
         if (timeoutNS > 0) {
             Uint64 now = SDL_GetTicksNS();
             if (now >= expiration) {
                 // Timeout expired and no events
                 return false;
             }
-            delay = (expiration - now);
+            delay = SDL_min((Sint64)(expiration - now), delay);
+        }
+        if (delay == SDL_MAX_SINT64) {
+            delay = -1;
         }
         Android_PumpEvents(delay);
     }

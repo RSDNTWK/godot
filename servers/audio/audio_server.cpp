@@ -42,6 +42,8 @@
 #include "servers/audio/audio_frame.h"
 #include "servers/audio/effects/audio_effect_compressor.h"
 
+#include "modules/modules_enabled.gen.h"
+
 #ifdef TOOLS_ENABLED
 #define MARK_EDITED set_edited(true);
 #else
@@ -49,6 +51,9 @@
 #endif
 
 void AudioServer::_driver_process(int p_frames, int32_t *p_buffer) {
+#ifdef MODULE_MEDIA_STREAM_ENABLED
+	mix_time = OS::get_singleton()->get_ticks_usec();
+#endif
 	mix_count++;
 	int todo = p_frames;
 
@@ -122,6 +127,9 @@ void AudioServer::_driver_process(int p_frames, int32_t *p_buffer) {
 		todo -= to_copy;
 		to_mix -= to_copy;
 	}
+#ifdef MODULE_MEDIA_STREAM_ENABLED
+	driver_frames += p_frames;
+#endif
 
 #ifdef DEBUG_ENABLED
 	prof_time.add(OS::get_singleton()->get_ticks_usec() - prof_ticks);
@@ -575,6 +583,13 @@ AudioFrame *AudioServer::thread_get_channel_mix_buffer(int p_bus, int p_buffer) 
 
 int AudioServer::thread_get_mix_buffer_size() const {
 	return buffer_size;
+}
+
+AudioServer::OutputFrameClock AudioServer::thread_get_output_frame_clock() const {
+	OutputFrameClock clock;
+	clock.delivered_frames = driver_frames;
+	clock.since_mix = double(OS::get_singleton()->get_ticks_usec() - mix_time) / 1000000.0;
+	return clock;
 }
 
 int AudioServer::thread_find_bus_index(const StringName &p_name) {
@@ -1236,6 +1251,27 @@ void AudioServer::set_playback_paused(Ref<AudioStreamPlayback> p_playback, bool 
 	} while (!playback_node->state.compare_exchange_strong(old_state, new_state));
 }
 
+void AudioServer::seek_paused_playback_stream(Ref<AudioStreamPlayback> p_playback, float p_seconds) {
+	ERR_FAIL_COND(p_playback.is_null());
+	lock();
+	AudioStreamPlaybackListNode *playback_node = _find_playback_list_node(p_playback);
+	if (playback_node && is_playback_paused(p_playback)) {
+		// Reset decoder/resampler history while the mixer cannot advance the cursor.
+		p_playback->start(MAX(0.0f, p_seconds));
+		for (AudioFrame &frame : playback_node->lookahead) {
+			frame = AudioFrame(0, 0);
+		}
+		playback_node->state.store(AudioStreamPlaybackListNode::PAUSED);
+		if (p_playback->get_is_sample() && p_playback->get_sample_playback().is_valid()) {
+			Ref<AudioSamplePlayback> sample = p_playback->get_sample_playback();
+			AudioDriver::get_singleton()->stop_sample_playback(sample);
+			sample->offset = MAX(0.0f, p_seconds);
+			AudioDriver::get_singleton()->start_sample_playback(sample, true);
+		}
+	}
+	unlock();
+}
+
 void AudioServer::set_playback_highshelf_params(Ref<AudioStreamPlayback> p_playback, float p_gain, float p_attenuation_cutoff_hz) {
 	ERR_FAIL_COND(p_playback.is_null());
 
@@ -1483,6 +1519,14 @@ void AudioServer::finish() {
 	for (int i = 0; i < AudioDriverManager::get_driver_count(); i++) {
 		AudioDriverManager::get_driver(i)->finish();
 	}
+
+	// No driver can mix again after finish(), so stopped or paused playbacks
+	// cannot reach their deferred deletion on another audio callback. Release
+	// the remaining list entries while the server and its buses still exist.
+	for (AudioStreamPlaybackListNode *playback : playback_list) {
+		_delete_stream_playback_list_node(playback);
+	}
+	_cleanup_lists();
 
 	for (int i = 0; i < buses.size(); i++) {
 		memdelete(buses[i]);

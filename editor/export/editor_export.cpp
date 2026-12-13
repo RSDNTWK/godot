@@ -422,6 +422,27 @@ void EditorExport::load_config() {
 
 		for (const String &E : options) {
 			Variant value = config->get_value(option_section, E);
+			// Registered defaults would otherwise mask settings from older 7-Zip presets.
+			if (E.begins_with("pck_7zip/")) {
+				String key = E.trim_prefix("pck_7zip/");
+				if (key == "enabled") {
+					key = "compression_enabled";
+				} else if (key == "archive_format") {
+					if (config->has_section_key(option_section, "pck_7zip/compression_type")) {
+						continue;
+					}
+					key = "compression_type";
+					value = String(value).to_lower() == "7z" ? "7zip" : "zstd";
+				} else if (key != "compression_type" && key != "compression_level" && key != "compression_method" &&
+						key != "dictionary_size_mb" && key != "word_size" && key != "solid_block_size" && key != "threads" && key != "memory_usage_percent") {
+					preset->set(E, value);
+					continue;
+				}
+				const String option = "binary_format/" + key;
+				if (preset->has(option) && !config->has_section_key(option_section, option)) {
+					preset->set(option, value);
+				}
+			}
 			preset->set(E, value);
 		}
 

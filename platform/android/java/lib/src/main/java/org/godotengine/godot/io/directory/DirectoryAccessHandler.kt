@@ -192,7 +192,7 @@ class DirectoryAccessHandler(context: Context) {
 		}
 	}
 
-	fun dirClose(dirAccessId: Int) = lock.withLock {
+	fun dirClose(dirAccessId: Int): Unit = lock.withLock {
 		val (accessType, dirId) = AccessType.fromDirAccessId(dirAccessId)
 		if (accessType == null || !hasDirId(accessType, dirId)) {
 			Log.w(TAG, "dirClose: Invalid dir id: $dirId")

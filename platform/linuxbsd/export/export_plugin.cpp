@@ -167,6 +167,9 @@ List<String> EditorExportPlatformLinuxBSD::get_binary_extensions(const Ref<Edito
 }
 
 bool EditorExportPlatformLinuxBSD::get_export_option_visibility(const EditorExportPreset *p_preset, const String &p_option) const {
+	if (!EditorExportPlatformPC::get_export_option_visibility(p_preset, p_option)) {
+		return false;
+	}
 	if (p_preset == nullptr) {
 		return true;
 	}

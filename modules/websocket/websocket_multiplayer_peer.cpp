@@ -72,6 +72,19 @@ void WebSocketMultiplayerPeer::_clear() {
 	incoming_packets.clear();
 }
 
+void WebSocketMultiplayerPeer::_clear_peer_packets(int p_peer_id) {
+	// Keep the currently borrowed packet alive until the next get_packet().
+	// Only queued packets from the departing peer can no longer be dispatched.
+	for (List<Packet>::Element *E = incoming_packets.front(); E;) {
+		List<Packet>::Element *next = E->next();
+		if (E->get().source == p_peer_id) {
+			memfree(E->get().data);
+			incoming_packets.erase(E);
+		}
+		E = next;
+	}
+}
+
 void WebSocketMultiplayerPeer::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("create_client", "url", "tls_client_options"), &WebSocketMultiplayerPeer::create_client, DEFVAL(Ref<TLSOptions>()));
 	ClassDB::bind_method(D_METHOD("create_server", "port", "bind_address", "tls_server_options"), &WebSocketMultiplayerPeer::create_server, DEFVAL("*"), DEFVAL(Ref<TLSOptions>()));
@@ -277,13 +290,17 @@ void WebSocketMultiplayerPeer::_poll_server() {
 	ERR_FAIL_COND(connection_status != CONNECTION_CONNECTED); // Bug.
 	ERR_FAIL_COND(tcp_server.is_null() || !tcp_server->is_listening()); // Bug.
 
-	// Accept new connections.
-	if (!is_refusing_new_connections() && tcp_server->is_connection_available()) {
+	const uint64_t now = OS::get_singleton()->get_ticks_msec();
+	// Accept at most one per poll. At capacity the bounded socket backlog
+	// handles arrivals while existing handshakes progress or time out.
+	if (!is_refusing_new_connections() && pending_peers.size() < MAX_PENDING_HANDSHAKES && tcp_server->is_connection_available()) {
 		PendingPeer peer;
-		peer.time = OS::get_singleton()->get_ticks_msec();
+		peer.time = now;
 		peer.tcp = tcp_server->take_connection();
-		peer.connection = peer.tcp;
-		pending_peers[generate_unique_id()] = peer;
+		if (peer.tcp.is_valid()) {
+			peer.connection = peer.tcp;
+			pending_peers[generate_unique_id()] = peer;
+		}
 	}
 
 	// Process pending peers.
@@ -292,7 +309,7 @@ void WebSocketMultiplayerPeer::_poll_server() {
 		PendingPeer &peer = E.value;
 		int id = E.key;
 
-		if (OS::get_singleton()->get_ticks_msec() - peer.time > handshake_timeout) {
+		if (now - peer.time > handshake_timeout) {
 			print_verbose(vformat("WebSocket handshake timed out after %.3f seconds.", handshake_timeout * 0.001));
 			to_remove.insert(id);
 			continue;
@@ -332,17 +349,18 @@ void WebSocketMultiplayerPeer::_poll_server() {
 			peer.ws->accept_stream(peer.tcp);
 			continue;
 		} else {
+			Ref<StreamPeerTLS> tls;
 			if (peer.connection == peer.tcp) {
-				Ref<StreamPeerTLS> tls = Ref<StreamPeerTLS>(StreamPeerTLS::create());
-				Error err = tls->accept_stream(peer.tcp, tls_server_options);
-				if (err != OK) {
+				tls = Ref<StreamPeerTLS>(StreamPeerTLS::create());
+				if (tls.is_null() || tls->accept_stream(peer.tcp, tls_server_options) != OK) {
 					to_remove.insert(id);
 					continue;
 				}
 				peer.connection = tls;
+			} else {
+				tls = static_cast<Ref<StreamPeerTLS>>(peer.connection);
+				tls->poll();
 			}
-			Ref<StreamPeerTLS> tls = static_cast<Ref<StreamPeerTLS>>(peer.connection);
-			tls->poll();
 			if (tls->get_status() == StreamPeerTLS::STATUS_CONNECTED) {
 				peer.ws = _create_peer();
 				peer.ws->accept_stream(peer.connection);
@@ -393,6 +411,7 @@ void WebSocketMultiplayerPeer::_poll_server() {
 
 	// Remove disconnected peers.
 	for (const int &pid : to_remove) {
+		_clear_peer_packets(pid);
 		emit_signal(SNAME("peer_disconnected"), pid);
 		peers_map.erase(pid);
 	}
@@ -480,6 +499,7 @@ int WebSocketMultiplayerPeer::get_peer_port(int p_peer_id) const {
 void WebSocketMultiplayerPeer::disconnect_peer(int p_peer_id, bool p_force) {
 	ERR_FAIL_COND(!peers_map.has(p_peer_id));
 	peers_map[p_peer_id]->close();
+	_clear_peer_packets(p_peer_id);
 	if (p_force) {
 		peers_map.erase(p_peer_id);
 		if (!is_server()) {

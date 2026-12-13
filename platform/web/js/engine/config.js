@@ -303,9 +303,10 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 	 * @ignore
 	 * @param {string} loadPath
 	 * @param {!Response} response
+	 * @param {function(*): void} onWasmError Called when WebAssembly startup fails.
 	 * @return {!Object}
 	 */
-	Config.prototype.getModuleConfig = function (loadPath, response) {
+	Config.prototype.getModuleConfig = function (loadPath, response, onWasmError) {
 		let r = response;
 		const gdext = this.gdextensionLibs;
 		return {
@@ -319,19 +320,24 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 				function done(result) {
 					onSuccess(result['instance'], result['module']);
 				}
-				if (typeof (WebAssembly.instantiateStreaming) !== 'undefined') {
-					WebAssembly.instantiateStreaming(Promise.resolve(r), imports).then(done);
-				} else {
-					r.arrayBuffer().then(function (buffer) {
-						WebAssembly.instantiate(buffer, imports).then(done);
+				const instance = typeof (WebAssembly.instantiateStreaming) !== 'undefined'
+					? WebAssembly.instantiateStreaming(Promise.resolve(r), imports)
+					: r.arrayBuffer().then(function (buffer) {
+						return WebAssembly.instantiate(buffer, imports);
 					});
-				}
+				instance.then(done).catch(onWasmError);
 				r = null;
 				return {};
 			},
 			'locateFile': function (path) {
 				if (!path.startsWith('godot.')) {
 					return path;
+				} else if (path.endsWith('.media.worker.js')) {
+					return `${loadPath}.media.worker.js`;
+				} else if (path.endsWith('.media.decoder.js')) {
+					return `${loadPath}.media.decoder.js`;
+				} else if (path.endsWith('.media.hls.js')) {
+					return `${loadPath}.media.hls.js`;
 				} else if (path.endsWith('.audio.worklet.js')) {
 					return `${loadPath}.audio.worklet.js`;
 				} else if (path.endsWith('.audio.position.worklet.js')) {

@@ -223,6 +223,8 @@ Ref<AudioStreamPreview> AudioStreamPreviewGenerator::generate_preview(const Ref<
 
 	if (preview->playback.is_valid()) {
 		preview->task_id = WorkerThreadPool::get_singleton()->add_native_task(&AudioStreamPreviewGenerator::_preview_thread, preview, true, "AudioStreamPreviewGenerator");
+	} else {
+		preview->generating.clear();
 	}
 
 	return preview->preview;
@@ -243,11 +245,16 @@ void AudioStreamPreviewGenerator::_notification(int p_what) {
 			for (KeyValue<ObjectID, Preview> &E : previews) {
 				if (!E.value.generating.is_set()) {
 					if (E.value.task_id != WorkerThreadPool::INVALID_TASK_ID) {
-						if (WorkerThreadPool::get_singleton()->is_task_completed(E.value.task_id)) {
-							WorkerThreadPool::get_singleton()->wait_for_task_completion(E.value.task_id);
-							E.value.task_id = WorkerThreadPool::INVALID_TASK_ID;
+						if (!WorkerThreadPool::get_singleton()->is_task_completed(E.value.task_id)) {
+							continue;
 						}
-					} else if (!ObjectDB::get_instance(E.key)) { //no longer in use, get rid of preview
+						WorkerThreadPool::get_singleton()->wait_for_task_completion(E.value.task_id);
+						E.value.task_id = WorkerThreadPool::INVALID_TASK_ID;
+					}
+					// Keep only the waveform once the worker has released the decoder.
+					E.value.playback.unref();
+					E.value.base_stream.unref();
+					if (!ObjectDB::get_instance(E.key)) {
 						to_erase.push_back(E.key);
 					}
 				}

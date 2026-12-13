@@ -85,10 +85,12 @@ class JoltJobSystem final : public JPH::JobSystemWithBarrier {
 	virtual int GetMaxConcurrency() const override;
 
 	virtual JPH::JobHandle CreateJob(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::uint32 p_dependency_count = 0) override;
+	virtual void CreateJobs(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::JobHandle *r_jobs, JPH::uint32 p_job_count, JPH::uint32 p_dependency_count = 0) override;
 	virtual void QueueJob(JPH::JobSystem::Job *p_job) override;
 	virtual void QueueJobs(JPH::JobSystem::Job **p_jobs, JPH::uint p_job_count) override;
 	virtual void FreeJob(JPH::JobSystem::Job *p_job) override;
 
+	Job *_allocate_job(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::uint32 p_dependency_count);
 	void _reclaim_jobs();
 
 public:

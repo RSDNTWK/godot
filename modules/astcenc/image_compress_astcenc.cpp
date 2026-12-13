@@ -35,6 +35,14 @@
 
 #include <astcenc.h>
 
+#if defined(_WIN32) && defined(ANGLE_ENABLED) && defined(EGL_STATIC)
+// ANGLE 8118.1 uses the three-argument C++ allocator. ASTC 5.7 added
+// an optional parent context, which ANGLE's independent decoders don't use.
+astcenc_error astcenc_context_alloc(const astcenc_config *p_config, unsigned int p_threads, astcenc_context **r_context) {
+	return astcenc_context_alloc(p_config, p_threads, r_context, nullptr);
+}
+#endif
+
 #ifdef TOOLS_ENABLED
 Image::CompressProfile _pick_profile_from_channels(Image::UsedChannels p_channels) {
 	switch (p_channels) {
@@ -130,7 +138,7 @@ void _compress_astc(Image *r_img, Image::UsedChannels p_channels, Image::Compres
 	// Context allocation.
 	astcenc_context *context;
 	const unsigned int thread_count = 1; // Godot compresses multiple images each on a thread, which is more efficient for large amount of images imported.
-	status = astcenc_context_alloc(&config, thread_count, &context);
+	status = astcenc_context_alloc(&config, thread_count, &context, nullptr);
 	ERR_FAIL_COND_MSG(status != ASTCENC_SUCCESS,
 			vformat("astcenc: Context allocation failed: %s.", astcenc_get_error_string(status)));
 
@@ -253,7 +261,7 @@ void _decompress_astc(Image *r_img) {
 	astcenc_context *context = nullptr;
 	const unsigned int thread_count = 1;
 
-	status = astcenc_context_alloc(&config, thread_count, &context);
+	status = astcenc_context_alloc(&config, thread_count, &context, nullptr);
 	ERR_FAIL_COND_MSG(status != ASTCENC_SUCCESS,
 			vformat("astcenc: Context allocation failed: %s.", astcenc_get_error_string(status)));
 
@@ -302,7 +310,7 @@ void _decompress_astc(Image *r_img) {
 		ERR_BREAK_MSG(status != ASTCENC_SUCCESS, vformat("astcenc: ASTC decompression failed: %s.", astcenc_get_error_string(status)));
 		ERR_BREAK_MSG(image.dim_z > 1, "astcenc: ASTC decompression failed because this is a 3D texture, which is not supported.");
 
-		astcenc_compress_reset(context);
+		astcenc_decompress_reset(context);
 	}
 
 	astcenc_context_free(context);

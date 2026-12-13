@@ -13,6 +13,7 @@ thirdparty_obj = []
 thirdparty_dir = "#thirdparty/thorvg/"
 thirdparty_sources = [
     # common
+    "src/common/tvgArray.cpp",
     "src/common/tvgCompressor.cpp",
     "src/common/tvgMath.cpp",
     "src/common/tvgStr.cpp",

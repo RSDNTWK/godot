@@ -171,7 +171,7 @@ class FileAccessHandler(val context: Context) {
 		return files[fileId].size()
 	}
 
-	fun fileSeek(fileId: Int, position: Long) = lock.withLock {
+	fun fileSeek(fileId: Int, position: Long): Unit = lock.withLock {
 		if (!hasFileId(fileId)) {
 			return
 		}
@@ -179,7 +179,7 @@ class FileAccessHandler(val context: Context) {
 		files[fileId].seek(position)
 	}
 
-	fun fileSeekFromEnd(fileId: Int, position: Long) = lock.withLock {
+	fun fileSeekFromEnd(fileId: Int, position: Long): Unit = lock.withLock {
 		if (!hasFileId(fileId)) {
 			return
 		}
@@ -203,7 +203,7 @@ class FileAccessHandler(val context: Context) {
 		return files[fileId].write(byteBuffer)
 	}
 
-	fun fileFlush(fileId: Int) = lock.withLock {
+	fun fileFlush(fileId: Int): Unit = lock.withLock {
 		if (!hasFileId(fileId)) {
 			return
 		}
@@ -286,7 +286,7 @@ class FileAccessHandler(val context: Context) {
 		return files[fileId].endOfFile
 	}
 
-	fun setFileEof(fileId: Int, eof: Boolean) = lock.withLock {
+	fun setFileEof(fileId: Int, eof: Boolean): Unit = lock.withLock {
 		val file = files[fileId] ?: return
 		file.endOfFile = eof
 	}

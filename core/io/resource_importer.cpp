@@ -502,6 +502,9 @@ void ResourceFormatImporter::add_importer(const Ref<ResourceImporter> &p_importe
 
 void ResourceFormatImporter::get_importers_for_file(const String &p_file, List<Ref<ResourceImporter>> *r_importers) {
 	for (int i = 0; i < importers.size(); i++) {
+		if (!importers[i]->can_import(p_file)) {
+			continue;
+		}
 		List<String> local_exts;
 		importers[i]->get_recognized_extensions(&local_exts);
 		for (const String &F : local_exts) {
@@ -524,6 +527,9 @@ Ref<ResourceImporter> ResourceFormatImporter::get_importer_by_file(const String 
 	float priority = 0;
 
 	for (int i = 0; i < importers.size(); i++) {
+		if (!importers[i]->can_import(p_file)) {
+			continue;
+		}
 		List<String> local_exts;
 		importers[i]->get_recognized_extensions(&local_exts);
 		for (const String &F : local_exts) {
@@ -549,6 +555,13 @@ bool ResourceFormatImporter::are_import_settings_valid(const String &p_path) con
 
 	if (!valid) {
 		return false;
+	}
+
+	if (!pat.importer.is_empty() && pat.importer != "keep" && pat.importer != "skip") {
+		Ref<ResourceImporter> preferred_importer = get_importer_by_file(p_path);
+		if (preferred_importer.is_valid() && preferred_importer->get_importer_name() != pat.importer) {
+			return false;
+		}
 	}
 
 	for (int i = 0; i < importers.size(); i++) {

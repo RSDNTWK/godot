@@ -1,0 +1,156 @@
+/**************************************************************************/
+/*  pck_lzma.cpp                                                          */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#include "pck_lzma.h"
+
+#include <cstring>
+
+extern "C" {
+#include <thirdparty/lzma2606/C/7zAlloc.h>
+#include <thirdparty/lzma2606/C/Lzma2Dec.h>
+#include <thirdparty/lzma2606/C/Lzma2Enc.h>
+}
+
+namespace {
+
+ISzAlloc g_alloc = { SzAlloc, SzFree };
+ISzAlloc g_alloc_temp = { SzAllocTemp, SzFreeTemp };
+
+// Use a C++ base pointer for the SDK callback. Vector isn't a standard-layout
+// type, so recovering a containing object with offsetof is not portable.
+struct LzmaOutStream : ISeqOutStream {
+	Vector<uint8_t> &data;
+};
+
+static size_t _lzma_out_stream_write(ISeqOutStreamPtr pp, const void *p_buf, size_t p_size) {
+	Vector<uint8_t> &data = static_cast<const LzmaOutStream *>(pp)->data;
+	if (p_size == 0) {
+		return 0;
+	}
+	const uint8_t *buf_ptr = reinterpret_cast<const uint8_t *>(p_buf);
+	const int64_t old_size = data.size();
+	if (p_size > uint64_t(INT64_MAX - old_size) || data.resize(old_size + int64_t(p_size)) != OK) {
+		return 0;
+	}
+	memcpy(data.ptrw() + old_size, buf_ptr, p_size);
+	return p_size;
+}
+
+static Error _lzma_error_to_godot(int p_res) {
+	switch (p_res) {
+		case SZ_OK:
+			return OK;
+		case SZ_ERROR_MEM:
+			return ERR_OUT_OF_MEMORY;
+		case SZ_ERROR_UNSUPPORTED:
+		case SZ_ERROR_PARAM:
+			return ERR_INVALID_PARAMETER;
+		case SZ_ERROR_INPUT_EOF:
+		case SZ_ERROR_DATA:
+			return ERR_FILE_CORRUPT;
+		default:
+			return ERR_CANT_CREATE;
+	}
+}
+
+} //namespace
+
+Error compress_lzma2(const Vector<uint8_t> &p_src, Vector<uint8_t> &r_dst, const PCKLzmaOptions &p_options) {
+	r_dst.clear();
+	if (p_src.is_empty()) {
+		return OK;
+	}
+
+	CLzma2EncProps props;
+	Lzma2EncProps_Init(&props);
+	props.lzmaProps.level = CLAMP(p_options.compression_level, 0, 9);
+	props.lzmaProps.dictSize = (UInt32)CLAMP(p_options.dictionary_size_mb, 1, 1536) * 1024 * 1024;
+	// Each entry is independent. History larger than its input only wastes memory.
+	props.lzmaProps.reduceSize = (UInt64)p_src.size();
+	props.lzmaProps.fb = CLAMP(p_options.word_size, 5, 273);
+	props.lzmaProps.numThreads = MAX(1, p_options.threads);
+	props.numTotalThreads = MAX(1, p_options.threads);
+	Lzma2EncProps_Normalize(&props);
+
+	CLzma2EncHandle enc = Lzma2Enc_Create(&g_alloc, &g_alloc_temp);
+	ERR_FAIL_NULL_V(enc, ERR_OUT_OF_MEMORY);
+
+	const SRes set_res = Lzma2Enc_SetProps(enc, &props);
+	if (set_res != SZ_OK) {
+		Lzma2Enc_Destroy(enc);
+		return _lzma_error_to_godot(set_res);
+	}
+	Lzma2Enc_SetDataSize(enc, (UInt64)p_src.size());
+	Vector<uint8_t> encoded;
+	const Error resize_err = encoded.resize(1);
+	if (resize_err != OK) {
+		Lzma2Enc_Destroy(enc);
+		return resize_err;
+	}
+	encoded.write[0] = Lzma2Enc_WriteProperties(enc);
+
+	// The caller already owns the complete input; avoid a second sliding input buffer.
+	LzmaOutStream out_stream{ { _lzma_out_stream_write }, encoded };
+	const SRes enc_res = Lzma2Enc_Encode2(enc, &out_stream, nullptr, nullptr, nullptr, p_src.ptr(), (size_t)p_src.size(), nullptr);
+	Lzma2Enc_Destroy(enc);
+	if (enc_res != SZ_OK) {
+		return _lzma_error_to_godot(enc_res);
+	}
+
+	// Transfer the reference-counted buffer, including its property byte, without copying it.
+	r_dst = encoded;
+	return OK;
+}
+
+Error decompress_lzma2(const uint8_t *p_src, uint64_t p_src_size, uint64_t p_expected_size, Vector<uint8_t> &r_dst) {
+	r_dst.clear();
+	ERR_FAIL_NULL_V(p_src, ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V(p_src_size < 1, ERR_FILE_CORRUPT);
+	ERR_FAIL_COND_V(p_expected_size > INT32_MAX, ERR_INVALID_PARAMETER);
+
+	const Byte prop = p_src[0];
+	const Byte *data = reinterpret_cast<const Byte *>(p_src + 1);
+	SizeT data_size = (SizeT)(p_src_size - 1);
+
+	RETURN_IF_ERROR(r_dst.resize(p_expected_size));
+	SizeT dst_size = (SizeT)p_expected_size;
+	ELzmaStatus status = LZMA_STATUS_NOT_SPECIFIED;
+	const SRes res = Lzma2Decode(reinterpret_cast<Byte *>(r_dst.ptrw()), &dst_size, data, &data_size, prop, LZMA_FINISH_END, &status, &g_alloc);
+	if (res != SZ_OK) {
+		r_dst.clear();
+		return _lzma_error_to_godot(res);
+	}
+
+	if (dst_size != (SizeT)p_expected_size || data_size != (SizeT)(p_src_size - 1) || status != LZMA_STATUS_FINISHED_WITH_MARK) {
+		r_dst.clear();
+		return ERR_FILE_CORRUPT;
+	}
+	return OK;
+}

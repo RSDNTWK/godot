@@ -42,14 +42,17 @@ pix_folder = os.path.join(deps_folder, "pix")
 # DirectX 12 Agility SDK
 # Check for latest version: https://www.nuget.org/api/v2/package/Microsoft.Direct3D.D3D12 (check downloaded filename)
 # After updating this, remember to change the default value of the `rendering/rendering_device/d3d12/agility_sdk_version`
-# project setting to match the minor version (e.g. for `1.618.5`, it should be `618`).
-agility_sdk_version = "1.618.5"
+# project setting to match the minor version (e.g. for `1.621.0`, it should be `621`).
+agility_sdk_version = "1.621.0"
 agility_sdk_archive = os.path.join(deps_folder, f"Agility_SDK_{agility_sdk_version}.nupkg")
 agility_sdk_folder = os.path.join(deps_folder, "agility_sdk")
 
 # Create dependencies folder
 if not os.path.exists(deps_folder):
-    os.makedirs(deps_folder)
+    try:
+        os.makedirs(deps_folder)
+    except FileExistsError:
+        pass
 
 # Mesa NIR
 color_print(f"{Ansi.BOLD}[1/3] Mesa NIR")

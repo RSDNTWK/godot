@@ -22,10 +22,17 @@ if basisu_encoder:
         "3rdparty/android_astc_decomp.cpp",
         "basisu_astc_hdr_6x6_enc.cpp",
         "basisu_astc_hdr_common.cpp",
+        "basisu_astc_ldr_common.cpp",
+        "basisu_astc_ldr_encode.cpp",
+        "basisu_astc_ldr_fencode.cpp",
         "basisu_backend.cpp",
         "basisu_basis_file.cpp",
+        "basisu_bc15_spmd.cpp",
+        "basisu_bc15_spmd_sse.cpp",
+        "basisu_bc7e_scalar.cpp",
         "basisu_bc7enc.cpp",
         "basisu_comp.cpp",
+        "basisu_dds_export.cpp",
         "basisu_enc.cpp",
         "basisu_etc.cpp",
         "basisu_frontend.cpp",
@@ -38,6 +45,7 @@ if basisu_encoder:
         "basisu_ssim.cpp",
         "basisu_uastc_enc.cpp",
         "basisu_uastc_hdr_4x4_enc.cpp",
+        "basisu_xbc7_encode.cpp",
         "jpgd.cpp",
         "pvpngreader.cpp",
     ]
@@ -46,9 +54,6 @@ if basisu_encoder:
 transcoder_sources = [thirdparty_dir + "transcoder/basisu_transcoder.cpp"]
 
 env_basisu.Prepend(CPPPATH=[thirdparty_dir])
-
-if basisu_encoder:
-    env_basisu.Prepend(CPPPATH=["#thirdparty/tinyexr"])
 
 if env["builtin_zstd"]:
     env_basisu.Prepend(CPPPATH=["#thirdparty/zstd"])

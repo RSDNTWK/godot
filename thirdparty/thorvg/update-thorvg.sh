@@ -1,6 +1,6 @@
 #!/bin/bash -e
 
-VERSION=1.1.3
+VERSION=1.1.4
 # Uncomment and set a git hash to use specific commit instead of tag.
 #GIT_COMMIT=
 
@@ -67,10 +67,10 @@ rm -rfv ../src/renderer/gpu_engine
 
 # Enabled embedded loaders: raw, JPEG, PNG, WebP.
 mkdir ../src/loaders
-cp -rv src/loaders/svg src/loaders/raw  ../src/loaders/
-cp -rv src/loaders/external_png ../src/loaders/
-cp -rv src/loaders/external_webp ../src/loaders/
-cp -rv src/loaders/external_jpg ../src/loaders/
+cp -rv src/modules/svg src/modules/raw ../src/loaders/
+for format in png webp jpg; do
+    cp -rv "src/modules/$format/external" "../src/loaders/external_$format"
+done
 
 popd
 rm -rf tmp

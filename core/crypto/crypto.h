@@ -81,6 +81,7 @@ private:
 	Ref<X509Certificate> trusted_ca_chain;
 	Ref<X509Certificate> own_certificate;
 	Ref<CryptoKey> private_key;
+	PackedStringArray post_quantum_groups;
 
 protected:
 	static void _bind_methods();
@@ -96,6 +97,8 @@ public:
 	Ref<CryptoKey> get_private_key() const { return private_key; }
 	bool is_server() const { return mode == MODE_SERVER; }
 	bool is_unsafe_client() const { return mode == MODE_CLIENT_UNSAFE; }
+	Error set_post_quantum_groups(const PackedStringArray &p_groups);
+	PackedStringArray get_post_quantum_groups() const { return post_quantum_groups; }
 };
 
 class HMACContext : public RefCounted {

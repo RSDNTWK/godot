@@ -49,16 +49,20 @@ namespace embree
       unsigned int valueCount = args->valueCount;
       
       /* calculate base pointer and stride */
-      assert((bufferType == RTC_BUFFER_TYPE_VERTEX && bufferSlot < numTimeSteps) ||
-             (bufferType == RTC_BUFFER_TYPE_VERTEX_ATTRIBUTE && bufferSlot <= vertexAttribs.size()));
       const char* src = nullptr;
       size_t stride = 0;
       if (bufferType == RTC_BUFFER_TYPE_VERTEX_ATTRIBUTE) {
+        if (unlikely(bufferSlot >= vertexAttribs.size()))
+          throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"invalid vertex attribute buffer slot specified for interpolation");
         src    = vertexAttribs[bufferSlot].getPtr();
         stride = vertexAttribs[bufferSlot].getStride();
-      } else {
+      } else if (bufferType == RTC_BUFFER_TYPE_VERTEX) {
+        if (unlikely(bufferSlot >= numTimeSteps))
+          throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"invalid vertex buffer slot specified for interpolation");
         src    = vertices[bufferSlot].getPtr();
         stride = vertices[bufferSlot].getStride();
+      } else {
+        throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"invalid buffer type specified for interpolation");
       }
       
       for (unsigned int i=0; i<valueCount; i+=N)
@@ -193,9 +197,9 @@ namespace embree
     }
 
     /*! loads curve vertices for specified time for mblur and non-mblur case */
-    __forceinline void gather_safe(Vec3ff& p0, Vec3ff& p1, unsigned int vid, float time) const
+    __forceinline void gather_safe(Vec3ff& p0, Vec3ff& p1, unsigned int vid, float time, const bool motion_blur = true) const
     {
-      if (hasMotionBlur()) gather(p0,p1,vid,time);
+      if (hasMotionBlur() && motion_blur) gather(p0,p1,vid,time);
       else                 gather(p0,p1,vid);
     }
 
@@ -250,9 +254,9 @@ namespace embree
     }
 
     /*! loads cone curve vertices for specified time for mblur and non-mblur geometry */
-    __forceinline void gather_safe(Vec3ff& p0, Vec3ff& p1, bool& cL, bool& cR, unsigned int primID, size_t vid, float time) const
+    __forceinline void gather_safe(Vec3ff& p0, Vec3ff& p1, bool& cL, bool& cR, unsigned int primID, size_t vid, float time, const bool motion_blur = true) const
     {
-      if (hasMotionBlur()) gather(p0,p1,cL,cR,primID,vid,time);
+      if (hasMotionBlur() && motion_blur) gather(p0,p1,cL,cR,primID,vid,time);
       else                 gather(p0,p1,cL,cR,primID,vid);
     }
 
@@ -335,9 +339,9 @@ namespace embree
     }
 
     /*! loads curve vertices for specified time for mblur and non-mblur geometry */
-    __forceinline void gather_safe(Vec3ff& p0, Vec3ff& p1, Vec3ff& p2, Vec3ff& p3, unsigned int primID, size_t vid, float time) const
+    __forceinline void gather_safe(Vec3ff& p0, Vec3ff& p1, Vec3ff& p2, Vec3ff& p3, unsigned int primID, size_t vid, float time, const bool motion_blur = true) const
     {
-      if (hasMotionBlur()) gather(p0,p1,p2,p3,primID,vid,time);
+      if (hasMotionBlur() && motion_blur) gather(p0,p1,p2,p3,primID,vid,time);
       else                 gather(p0,p1,p2,p3,primID,vid);
     }
 

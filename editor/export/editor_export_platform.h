@@ -32,6 +32,7 @@
 
 #include "core/os/process_id.h"
 #include "editor/export/editor_export_preset.h"
+#include "editor/export/pck_compression_cache.h"
 
 class DirAccess;
 class EditorExportPlugin;
@@ -66,6 +67,7 @@ public:
 	typedef Error (*SaveFileFunction)(const Ref<EditorExportPreset> &p_preset, void *p_userdata, const SaveFileInfo &p_info, const Vector<uint8_t> &p_data);
 	typedef Error (*RemoveFileFunction)(const Ref<EditorExportPreset> &p_preset, void *p_userdata, const String &p_path);
 	typedef Error (*SaveSharedObjectFunction)(const Ref<EditorExportPreset> &p_preset, void *p_userdata, const SharedObject &p_so);
+	struct ExportOption;
 
 	enum DebugFlags {
 		DEBUG_FLAG_DUMB_CLIENT = 1,
@@ -91,7 +93,9 @@ public:
 	struct SavedData {
 		uint64_t ofs = 0;
 		uint64_t size = 0;
+		uint64_t stored_size = 0;
 		bool encrypted = false;
+		bool lzma2 = false;
 		bool removal = false;
 		bool delta = false;
 		Vector<uint8_t> md5;
@@ -110,10 +114,18 @@ public:
 		EditorProgress *ep = nullptr;
 		Vector<SharedObject> *so_files = nullptr;
 		bool use_sparse_pck = false;
+		PCKCompressionCache compression_cache{ String() };
+		bool cache_initialized = false;
+		bool warned_pck_7zip_threads = false;
+		bool warned_pck_7zip_dict = false;
+		bool warned_pck_7zip_memory = false;
+		bool warned_pck_7zip_solid = false;
+		bool warned_pck_7zip_format = false;
 	};
 
 	static bool _store_header(Ref<FileAccess> p_fd, bool p_enc, bool p_sparse, uint64_t &r_file_base_ofs, uint64_t &r_dir_base_ofs, const String &p_salt);
 	static bool _encrypt_and_store_directory(Ref<FileAccess> p_fd, PackData &p_pack_data, const Vector<uint8_t> &p_key, uint64_t p_seed, uint64_t p_file_base);
+	static Error _store_pack_entry(const Ref<FileAccess> &p_fd, const Ref<EditorExportPreset> &p_preset, PackData &p_pack_data, const String &p_path, const Vector<uint8_t> &p_data, SavedData &r_entry);
 	static Error _encrypt_and_store_data(Ref<FileAccess> p_fd, const Ref<EditorExportPreset> &p_preset, const String &p_path, const Vector<uint8_t> &p_data, bool &r_encrypt);
 
 private:
@@ -229,6 +241,8 @@ protected:
 	void _unload_patches();
 
 	Ref<Image> _load_icon_or_splash_image(const String &p_path, Error *r_error) const;
+	void add_pck_7zip_export_options(List<ExportOption> *r_options) const;
+	bool get_pck_7zip_export_option_visibility(const EditorExportPreset *p_preset, const String &p_option) const;
 
 #ifndef DISABLE_DEPRECATED
 	Error _export_project_bind_compat_118787(const Ref<EditorExportPreset> &p_preset, bool p_debug, const String &p_path, BitField<EditorExportPlatform::DebugFlags> p_flags = 0);

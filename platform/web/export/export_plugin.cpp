@@ -256,6 +256,9 @@ Error EditorExportPlatformWeb::_build_pwa(const Ref<EditorExportPreset> &p_prese
 
 	cache_files.push_back(name + ".audio.worklet.js");
 	cache_files.push_back(name + ".audio.position.worklet.js");
+	for (const String &suffix : { ".media.worker.js", ".media.decoder.js", ".media.hls.js" }) {
+		if (FileAccess::exists(dir.path_join(name + suffix))) cache_files.push_back(name + suffix);
+	}
 	replaces["___GODOT_CACHE___"] = Variant(cache_files).to_json_string();
 
 	// Heavy files that are cached on demand.
@@ -368,6 +371,7 @@ void EditorExportPlatformWeb::get_preset_features(const Ref<EditorExportPreset> 
 }
 
 void EditorExportPlatformWeb::get_export_options(List<ExportOption> *r_options) const {
+	add_pck_7zip_export_options(r_options);
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "custom_template/debug", PROPERTY_HINT_GLOBAL_FILE, "*.zip"), ""));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "custom_template/release", PROPERTY_HINT_GLOBAL_FILE, "*.zip"), ""));
 
@@ -397,6 +401,9 @@ void EditorExportPlatformWeb::get_export_options(List<ExportOption> *r_options) 
 }
 
 bool EditorExportPlatformWeb::get_export_option_visibility(const EditorExportPreset *p_preset, const String &p_option) const {
+	if (!get_pck_7zip_export_option_visibility(p_preset, p_option)) {
+		return false;
+	}
 	bool advanced_options_enabled = p_preset->are_advanced_options_enabled();
 	if (p_option == "custom_template/debug" || p_option == "custom_template/release") {
 		return advanced_options_enabled;
@@ -859,6 +866,9 @@ Error EditorExportPlatformWeb::_export_project(const Ref<EditorExportPreset> &p_
 		DirAccess::remove_file_or_error(basepath + ".js");
 		DirAccess::remove_file_or_error(basepath + ".audio.worklet.js");
 		DirAccess::remove_file_or_error(basepath + ".audio.position.worklet.js");
+		for (const String &suffix : { ".media.worker.js", ".media.decoder.js", ".media.hls.js" }) {
+			if (FileAccess::exists(basepath + suffix)) DirAccess::remove_file_or_error(basepath + suffix);
+		}
 		DirAccess::remove_file_or_error(basepath + ".service.worker.js");
 		DirAccess::remove_file_or_error(basepath + ".pck");
 		DirAccess::remove_file_or_error(basepath + ".png");

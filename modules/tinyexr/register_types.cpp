@@ -33,6 +33,10 @@
 #include "image_loader_tinyexr.h"
 #include "image_saver_tinyexr.h"
 
+#include "core/os/os.h"
+
+#include <exr.h>
+
 static Ref<ImageLoaderTinyEXR> image_loader_tinyexr;
 
 void initialize_tinyexr_module(ModuleInitializationLevel p_level) {
@@ -40,6 +44,9 @@ void initialize_tinyexr_module(ModuleInitializationLevel p_level) {
 		return;
 	}
 
+#ifdef THREADS_ENABLED
+	exr_set_num_threads(OS::get_singleton()->get_processor_count());
+#endif
 	image_loader_tinyexr.instantiate();
 	ImageLoader::add_image_format_loader(image_loader_tinyexr);
 
@@ -56,4 +63,5 @@ void uninitialize_tinyexr_module(ModuleInitializationLevel p_level) {
 	image_loader_tinyexr.unref();
 
 	Image::save_exr_func = nullptr;
+	Image::save_exr_buffer_func = nullptr;
 }

@@ -415,6 +415,9 @@ String EditorExportPlatformWindows::get_export_option_warning(const EditorExport
 }
 
 bool EditorExportPlatformWindows::get_export_option_visibility(const EditorExportPreset *p_preset, const String &p_option) const {
+	if (!EditorExportPlatformPC::get_export_option_visibility(p_preset, p_option)) {
+		return false;
+	}
 	if (p_preset == nullptr) {
 		return true;
 	}

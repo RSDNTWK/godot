@@ -11,6 +11,7 @@ namespace embree
   /*! Grid Mesh */
   struct GridMesh : public Geometry
   {
+    static constexpr unsigned short maxGridRes = 32768; 
     /*! type of this geometry */
     static const Geometry::GTypeMask geom_type = Geometry::MTY_GRID_MESH;
 
@@ -85,16 +86,20 @@ namespace embree
       unsigned int valueCount = args->valueCount;
       
       /* calculate base pointer and stride */
-      assert((bufferType == RTC_BUFFER_TYPE_VERTEX && bufferSlot < numTimeSteps) ||
-             (bufferType == RTC_BUFFER_TYPE_VERTEX_ATTRIBUTE && bufferSlot <= vertexAttribs.size()));
       const char* src = nullptr; 
       size_t stride = 0;
       if (bufferType == RTC_BUFFER_TYPE_VERTEX_ATTRIBUTE) {
+        if (unlikely(bufferSlot >= vertexAttribs.size()))
+          throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"invalid vertex attribute buffer slot specified for interpolation");
         src    = vertexAttribs[bufferSlot].getPtr();
         stride = vertexAttribs[bufferSlot].getStride();
-      } else {
+      } else if (bufferType == RTC_BUFFER_TYPE_VERTEX) {
+        if (unlikely(bufferSlot >= numTimeSteps))
+          throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"invalid vertex buffer slot specified for interpolation");
         src    = vertices[bufferSlot].getPtr();
         stride = vertices[bufferSlot].getStride();
+      } else {
+        throw_RTCError(RTC_ERROR_INVALID_ARGUMENT,"invalid buffer type specified for interpolation");
       }
       
       const Grid& grid = grids[primID];
@@ -154,12 +159,16 @@ namespace embree
     __forceinline unsigned int getNumQuads(const size_t gridID) const
     {
       const Grid& g = grid(gridID);
+      assert(g.resX <= maxGridRes);
+      assert(g.resY <= maxGridRes);
       return (unsigned int) max((int)1,((int)g.resX-1) * ((int)g.resY-1));
     }
     
     __forceinline unsigned int getNumSubGrids(const size_t gridID) const
     {
       const Grid& g = grid(gridID);
+      assert(g.resX <= maxGridRes);
+      assert(g.resY <= maxGridRes);
       return max((unsigned int)1,((unsigned int)g.resX >> 1) * ((unsigned int)g.resY >> 1));
     }
 

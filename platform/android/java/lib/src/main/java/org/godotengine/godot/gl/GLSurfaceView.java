@@ -1416,8 +1416,11 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 								}
 							}
 
-							// Have we lost the SurfaceView surface?
-							if ((! mHasSurface) && (! mWaitingForSurface)) {
+							// The UI thread can destroy and replace the surface during a single
+							// frame. Retire the old EGL surface and any failed swap before
+							// accepting the replacement, even if mHasSurface is already true.
+							if (mSurfaceLossPending || (!mHasSurface && !mWaitingForSurface)) {
+								mSurfaceLossPending = false;
 								if (LOG_SURFACE) {
 									Log.i("GLThread", "noticed surfaceView surface lost tid=" + getId());
 								}
@@ -1435,6 +1438,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 									Log.i("GLThread", "noticed surfaceView surface acquired tid=" + getId());
 								}
 								mWaitingForSurface = false;
+								mRequestRender = true;
 								sGLThreadManager.notifyAll();
 							}
 
@@ -1745,6 +1749,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 					Log.i("GLThread", "surfaceDestroyed tid=" + getId());
 				}
 				mHasSurface = false;
+				mSurfaceLossPending = true;
 				sGLThreadManager.notifyAll();
 			}
 		}
@@ -1851,6 +1856,7 @@ public class GLSurfaceView extends SurfaceView implements SurfaceHolder.Callback
 		private boolean mRequestPaused;
 		private boolean mPaused;
 		private boolean mHasSurface;
+		private boolean mSurfaceLossPending;
 		private boolean mSurfaceIsBad;
 		private boolean mWaitingForSurface;
 		private boolean mHaveEglContext;

@@ -180,7 +180,7 @@ Error rename_and_store_file_in_gradle_project(const Ref<EditorExportPreset> &p_p
 
 	Vector<uint8_t> enc_data;
 	EditorExportPlatform::SavedData sd;
-	RETURN_IF_ERROR(_store_temp_file(p_preset, simplified_path, p_data, enc_data, sd));
+	RETURN_IF_ERROR(_store_temp_file(p_preset, export_data->pd, simplified_path, p_data, enc_data, sd));
 
 	String dst_path;
 	if (export_data->pd.salt.length() == 32) {
@@ -419,33 +419,16 @@ String _get_application_tag(const Ref<EditorExportPlatform> &p_export_platform, 
 	return manifest_application_text;
 }
 
-Error _store_temp_file(const Ref<EditorExportPreset> &p_preset, const String &p_simplified_path, const Vector<uint8_t> &p_data, Vector<uint8_t> &r_enc_data, EditorExportPlatform::SavedData &r_sd) {
+Error _store_temp_file(const Ref<EditorExportPreset> &p_preset, EditorExportPlatform::PackData &p_pack_data, const String &p_simplified_path, const Vector<uint8_t> &p_data, Vector<uint8_t> &r_enc_data, EditorExportPlatform::SavedData &r_sd) {
 	Error err = OK;
 	Ref<FileAccess> ftmp = FileAccess::create_temp(FileAccess::WRITE_READ, "export", "tmp", false, &err);
 	if (err != OK) {
 		return err;
 	}
-	r_sd.path_utf8 = p_simplified_path.trim_prefix("res://").utf8();
-	r_sd.ofs = 0;
-	r_sd.size = p_data.size();
-	err = EditorExportPlatform::_encrypt_and_store_data(ftmp, p_preset, p_simplified_path, p_data, r_sd.encrypted);
-	if (err != OK) {
-		return err;
-	}
+	RETURN_IF_ERROR(EditorExportPlatform::_store_pack_entry(ftmp, p_preset, p_pack_data, p_simplified_path, p_data, r_sd));
 
-	r_enc_data.resize(ftmp->get_length());
+	RETURN_IF_ERROR(r_enc_data.resize(r_sd.stored_size));
 	ftmp->seek(0);
-	ftmp->get_buffer(r_enc_data.ptrw(), r_enc_data.size());
-	ftmp.unref();
-
-	// Store MD5 of original file.
-	{
-		unsigned char hash[16];
-		CryptoCore::md5(p_data.ptr(), p_data.size(), hash);
-		r_sd.md5.resize(16);
-		for (int i = 0; i < 16; i++) {
-			r_sd.md5.write[i] = hash[i];
-		}
-	}
+	ERR_FAIL_COND_V(ftmp->get_buffer(r_enc_data.ptrw(), r_enc_data.size()) != r_sd.stored_size, ERR_FILE_CANT_READ);
 	return OK;
 }

@@ -65,7 +65,7 @@ Files extracted from upstream source:
 ## astcenc
 
 - Upstream: https://github.com/ARM-software/astc-encoder
-- Version: 5.3.0 (30aabb3f42406df45a910d8496f9bee17eeba9bb, 2025)
+- Version: 5.7.1 (0affb51aaf0e0de3a8b038fa32487d59754a1eed, 2026)
 - License: Apache 2.0
 
 Files extracted from upstream source:
@@ -73,28 +73,34 @@ Files extracted from upstream source:
 - `astcenc_*` and `astcenc.h` files from `Source`
 - `LICENSE.txt`
 
+For Windows builds using static ANGLE 8118.1, preserve the C++ linkage
+conditional in `astcenc.h` and the three-argument allocator overload in
+`modules/astcenc/image_compress_astcenc.cpp`. ANGLE was built with the
+earlier ASTC API. Check the configuration and image layouts before updating
+either library. Other targets use the upstream 5.7 C linkage.
+
 
 ## basis_universal
 
 - Upstream: https://github.com/BinomialLLC/basis_universal
-- Version: git (b1110111d4a93c7dd7de93ce3d9ed8fcdfd114f2, 2025)
+- Version: 2.50 (`v2_50`, 9bebe16726b3a61c8c213eeee3b7cffb462ef34e, 2026)
 - License: Apache 2.0
 
 Files extracted from upstream source:
 
-- `encoder/` and `transcoder/` folders, with the following files removed from `encoder`:
-  `3rdparty/{qoi.h,tinydds.h,tinyexr.cpp,tinyexr.h}`
+- `transcoder/` and `encoder/`, excluding the standalone `basisu_wasm*` wrappers,
+  `basisu_tinyexr.cpp`, and all of `encoder/3rdparty/` except `android_astc_decomp.cpp`.
+  Normalize the non-UTF-8 dash in `transcoder/basisu_transcoder_internal.h` to UTF-8.
 - `LICENSE`
 
 Patches:
 
-- `0001-external-zstd-pr344.patch` ([GH-73441](https://github.com/godotengine/godot/pull/73441))
-- `0002-external-tinyexr.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))
-- `0003-remove-tinydds-qoi.patch` ([GH-97582](https://github.com/godotengine/godot/pull/97582))
-- `0004-clang-warning-exclude.patch` ([GH-111346](https://github.com/godotengine/godot/pull/111346))
-- `0005-unused-typedef.patch` ([GH-111445](https://github.com/godotengine/godot/pull/111445))
-- `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))
-- `0007-unused-value.patch` ([GH-125561](https://github.com/godotengine/godot/pull/125561))
+- `0001-use-external-zstd.patch` uses the engine's Zstandard provider for the encoder and transcoder.
+- `0002-disable-cli-image-io.patch` omits the standalone tool's DDS, QOI and legacy
+  TinyEXR helpers. Godot supplies decoded image planes through its own loaders.
+
+Keep the editor-only encoder, template transcoder and libktx reader in sync.
+Godot still writes the UASTC LDR/HDR and KTX2 layouts used by existing projects.
 
 
 ## brotli
@@ -112,13 +118,13 @@ Files extracted from upstream source:
 
 ## certs
 
-- Upstream: https://github.com/bagder/ca-bundle
-- Version: git (c4d4f0b9ed23c6ef1d19ad2565598cf0c2b24112, 2026)
+- Upstream: https://curl.se/docs/caextract.html
+- Version: 2026-12-03 (SHA-256 `e356a5219f234da64b8589947e3a6f1ed9fc0906358c8d354d804bf3c0ff2f12`)
 - License: MPL 2.0
 
 Files extracted from upstream source:
 
-- `ca-bundle.crt`
+- `cacert-2026-12-03.pem` as `ca-bundle.crt`
 
 
 ## clipper2
@@ -157,7 +163,7 @@ Patches:
 ## d3d12ma
 
 - Upstream: https://github.com/GPUOpen-LibrariesAndSDKs/D3D12MemoryAllocator
-- Version: 3.1.0 (0fa62ed3a0a69b73230a8ec1faa752d4061c8dc8, 2026)
+- Version: 3.3.1 (effc7adce42a12b4fec956826baaff19d7e26b19, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -174,7 +180,7 @@ Patches:
 ## directx_headers
 
 - Upstream: https://github.com/microsoft/DirectX-Headers
-- Version: git (25411c74bb9cc7c416b2ff01b3ad8a306811dfdd, 2025)
+- Version: v1.621.0 (4f308ef5a88aa602c512e5a1bf47801db851d79c, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -217,7 +223,7 @@ Files extracted from upstream source:
 ## embree
 
 - Upstream: https://github.com/embree/embree
-- Version: 4.4.0 (ff9381774dc99fea81a932ad276677aad6a3d4dd, 2025)
+- Version: 4.5.0 (3b7e4ee746ce8ed25b206fb2f4d2709e9f8109ce, 2026)
 - License: Apache 2.0
 
 Files extracted from upstream:
@@ -233,8 +239,6 @@ Patches:
 - `0002-godot-config.patch` ([GH-88783](https://github.com/godotengine/godot/pull/88783))
 - `0003-emscripten-nthreads.patch` ([GH-69799](https://github.com/godotengine/godot/pull/69799))
 - `0004-mingw-no-cpuidex.patch` ([GH-92488](https://github.com/godotengine/godot/pull/92488))
-- `0005-mingw-llvm-arm64.patch` ([GH-93364](https://github.com/godotengine/godot/pull/93364))
-- `0006-explicit-includes.patch` ([GH-111767](https://github.com/godotengine/godot/pull/111767))
 
 The `modules/raycast/godot_update_embree.py` script can be used to pull the
 relevant files from the latest Embree release and apply patches automatically.
@@ -307,7 +311,7 @@ Patches:
   * License: OFL-1.1
 - `NotoSansDevanagari*.woff2`:
   * Upstream: https://github.com/notofonts/devanagari
-  * Version: 2.006 (bb8d2566a1708ef2dcc6396ee2eb261a18967f76, 2024)
+  * Version: 2.007 (e123d230c160ebe949d731cc19017cdb354180d1)
   * License: OFL-1.1
 - `NotoSansGeorgian*.woff2`:
   * Upstream: https://github.com/notofonts/georgian
@@ -323,7 +327,8 @@ Patches:
   * License: OFL-1.1
 - `NotoSansOriya*.woff2`:
   * Upstream: https://github.com/notofonts/oriya
-  * Version: 2.006 (97abab82ec512f8a4a98c389352f194a03385ce2, 2024)
+  * Version: 2.007 (8540c2079d99db2db98a0c82e9daae71d4740c44)
+  * Modifications: Map U+2010 to the same hyphen glyph as U+002D to keep 2.006 coverage.
   * License: OFL-1.1
 - `NotoSansSinhala*.woff2`:
   * Upstream: https://github.com/notofonts/sinhala
@@ -371,11 +376,15 @@ Files extracted from upstream source:
 - `include/` folder, minus the `dlg` subfolder
 - `LICENSE.TXT` and `docs/FTL.TXT`
 
+Patches:
+
+- `0002-bound-cid-subroutine-metadata.patch` (bound repeated subroutine metadata and avoid overflow in overlap accounting)
+
 
 ## gamepadmotionhelpers
 
 - Upstream: https://github.com/JibbSmart/GamepadMotionHelpers
-- Version: git (39b578aacf34c3a1c584d8f7f194adc776f88055, 2023)
+- Version: 10 (f1a76007ec058122a4bb6f19c816c6c0c7b7f12a)
 - License: MIT
 
 Files extracted from upstream source:
@@ -419,7 +428,7 @@ Patches:
 ## glslang
 
 - Upstream: https://github.com/KhronosGroup/glslang
-- Version: vulkan-sdk-1.4.335.0 (b5782e52ee2f7b3e40bb9c80d15b47016e008bc9, 2025)
+- Version: vulkan-sdk-1.4.363.0 (e1b562a8bed273a02f30b59b66a5d499793cede5, 2026)
 - License: glslang
 
 Version should be kept in sync with the one of the used Vulkan SDK (see `vulkan`
@@ -477,7 +486,7 @@ Patches:
 ## harfbuzz
 
 - Upstream: https://github.com/harfbuzz/harfbuzz
-- Version: 15.0.0 (35f656a1a2bab548ea7f54a6dd3fba2b09680d14, 2026)
+- Version: 15.2.0 (ed51d202cfd0c29372d3ee056eb0dc715688a410, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -525,17 +534,13 @@ Patches:
 ## jolt_physics
 
 - Upstream: https://github.com/jrouwe/JoltPhysics
-- Version: 5.6.0 (e77f175595e64cb44218cc9d9d56fc365ad0e36a, 2026)
+- Version: 5.7.0 (cf16769bb0ede9c45d57d06068ff0689e9702f5c, 2026)
 - License: MIT
 
 Files extracted from upstream source:
 
 - All files in `Jolt/`, except `Jolt/Jolt.cmake`, any files dependent on `ENABLE_OBJECT_STREAM` as seen in `Jolt/Jolt.cmake` and the `Jolt/Physics/Hair/`, `Jolt/Compute/` and `Jolt/Shaders/` folders.
 - `LICENSE`
-
-Patches:
-
-- `0001-backport-upstream-commit-63f2f57.patch` ([GH-121974](https://github.com/godotengine/godot/pull/121974))
 
 
 ## libbacktrace
@@ -564,22 +569,23 @@ Patches:
 ## libjpeg-turbo
 
 - Upstream: https://github.com/libjpeg-turbo/libjpeg-turbo
-- Version: 3.1.3 (af9c1c268520a29adf98cad5138dafe612b3d318, 2025)
+- Version: 3.2.1 (7b4993786d856cbccabfc0ed2f923ba000e326cc, 2026)
 - License: BSD-3-Clause and IJG
 
 Files extracted from upstream source:
 
 - `src/*.{c,h}` except for:
-  * `cdjpeg.c cjpeg.c djpeg.c example.c jcdiffct.c jclhuff.c jclossls.c jcstest.c jddiffct.c jdlhuff.c jdlossls.c jlossls.h jpegtran.c rdbmp.c rdcolmap.c rdgif.c rdjpgcom.c rdppm.c rdswitch.c rdtarga.c strtest.c tjbench.c tjcomp.c tjdecomp.c tjtran.c tjunittest.c tjutil.c wrbmp.c wrgif.c wrjpgcom.c wrppm.c wrtarga.c`
+  * `bmpsizetest.c cdjpeg.c cjpeg.c djpeg.c example.c jcdiffct.c jclhuff.c jclossls.c jcstest.c jddiffct.c jdlhuff.c jdlossls.c jlossls.h jpegtran.c rdbmp.c rdcolmap.c rdgif.c rdjpgcom.c rdpng.c rdppm.c rdswitch.c rdtarga.c strtest.c tjbench.c tjcomp.c tjdecomp.c tjtran.c tjunittest.c tjutil.c wrbmp.c wrgif.c wrjpgcom.c wrpng.c wrppm.c wrtarga.c`
 - `LICENSE.md`
 - `README.ijg`
 
 Patches:
 
 - `0001-cmake-generated-headers.patch` ([GH-104347](https://github.com/godotengine/godot/pull/104347))
-  * Compare with CMake-generated headers to bump version and added potential new config values.
+  * Compare the cross-platform headers with CMake output configured with `-DWITH_SIMD=OFF -DWITH_TOOLS=OFF -DENABLE_SHARED=OFF`.
 - `0002-disable-16bitlossless.patch` ([GH-104347](https://github.com/godotengine/godot/pull/104347))
 - `0003-remove-bmp-ppm-support.patch` ([GH-104347](https://github.com/godotengine/godot/pull/104347))
+  * Omit the standalone BMP, PPM and PNG file helpers, including the libspng and zlib subtrees. Godot uses the in-memory JPEG API.
 
 
 ## libktx
@@ -604,6 +610,7 @@ Patches:
 - `0001-external-basisu.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))
 - `0002-disable-astc-block-ext.patch` ([GH-76572](https://github.com/godotengine/godot/pull/76572))
 - `0003-basisu-1.60.patch` ([GH-103968](https://github.com/godotengine/godot/pull/103968))
+- `0004-basisu-2.50.patch` uses the renamed UASTC LDR 4x4 format identifier.
 
 
 ## libogg
@@ -683,20 +690,35 @@ Patches:
 See `linuxbsd_headers/README.md`.
 
 
+## lzma2606
+
+- Upstream: https://www.7-zip.org/sdk.html
+- Version: 26.06 (2026-11-06)
+- License: Public Domain
+
+Files extracted from upstream source:
+
+- `C/` to `thirdparty/lzma2606/C/`, including utility sources.
+- `DOC/` to `thirdparty/lzma2606/DOC/`.
+
+The local `LzmaEnc.c` change writes the dictionary size one byte at a time
+to avoid an unaligned typed store in the properties buffer.
+
+Only the LZMA2 source list in `core/SCsub` is compiled into Godot.
+
+
 ## manifold
 
 - Upstream: https://github.com/elalish/manifold
-- Version: 3.5.2 (11235e6b8ebea2dbed8aec4285685aafd3d95667, 2026)
+- Version: 4.0.0 (2800e3b453e4c16b4c28530d8cdaa6451d423369, 2026)
 - License: Apache 2.0
 
-File extracted from upstream source:
+Files extracted from upstream source:
 
-- `src/` and `include/`, except from `CMakeLists.txt`, `cross_section.h`
+- `src/` and `include/`, except for `CMakeLists.txt`
 - `AUTHORS`, `LICENSE`
-
-Patches:
-
-- `0001-missing-include.patch` ([GH-120018](https://github.com/godotengine/godot/pull/120018))
+- Generate `include/manifold/version.h` from `cmake/version.h.in` using
+  the release version and suffix defined in the upstream `CMakeLists.txt`.
 
 
 ## mbedtls
@@ -786,7 +808,7 @@ Patches:
 ## miniupnpc
 
 - Upstream: https://github.com/miniupnp/miniupnp
-- Version: 2.3.3 (bf4215a7574f88aa55859db9db00e3ae58cf42d6, 2025)
+- Version: 2.3.5 (e1db7c47295d38b2b416c892779dae9afa434016, 2026)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
@@ -799,17 +821,11 @@ Files extracted from upstream source:
 - `src/miniupnpcstrings.h` was created manually for Godot (it is usually generated
   by CMake). Bump the version number for miniupnpc in that file when upgrading.
 
-Patches:
-
-- `0001-minixml-fix-buffer-read-overflow.patch` ([GH-124962](https://github.com/godotengine/godot/pull/124962))
-- `0002-minixml-fix-buffer-overrun-after-namespace-separator.patch` ([GH-124962](https://github.com/godotengine/godot/pull/124962))
-- `0003-minixml-fix-1-byte-out-of-bounds-read.patch` ([GH-124962](https://github.com/godotengine/godot/pull/124962))
-
 
 ## minizip
 
 - Upstream: https://github.com/madler/zlib
-- Version: 1.3.2 (da607da739fa6047df13e66a2af6b8bec7c2a498, 2026)
+- Version: 1.4 (99623ef7097352da7993ba614161fd6a311e046e, 2026)
 - License: zlib
 
 Files extracted from the upstream source:
@@ -888,16 +904,14 @@ Collection of single-file libraries used in Godot components.
     - `polypartition-0002-shadow-warning.patch` ([GH-66808](https://github.com/godotengine/godot/pull/66808))
 - `qoa.{c,h}`
   * Upstream: https://github.com/phoboslab/qoa
-  * Version: git (1bf9bc04673df55dc554021b768006836f69d53a, 2026)
+  * Version: git (bc0589710ff6aa2f50e08fb4d0a815d567bc0f3e, 2026)
   * License: MIT
   * Modifications: Added implementation through `qoa.c`.
 - `r128.{c,h}`
   * Upstream: https://github.com/fahickman/r128
-  * Version: 1.6.2 (69ba68f1ea666c9136cf56e0105b0cbbe9cd1534, 2026)
+  * Version: 1.6.3 (ce167b04a5935846181f7f4fc31a961561b18a79, 2026)
   * License: Public Domain or Unlicense
   * Modifications: Added implementation through `r128.c`.
-  * Patches:
-    - `r128-0001-uint32-overflow.patch` ([GH-125958](https://github.com/godotengine/godot/pull/125958))
 - `smaz.{c,h}`
   * Upstream: https://github.com/antirez/smaz
   * Version: git (2f625846a775501fb69456567409a8b12f10ea25, 2012)
@@ -912,7 +926,7 @@ Collection of single-file libraries used in Godot components.
   * License: Public Domain or MIT
 - `stb_rect_pack.h`
   * Upstream: https://github.com/nothings/stb
-  * Version: 1.01 (d14d46f6b44456eb88beac58cba833a4135d4c89, 2026)
+  * Version: 1.02 (48fb1c9709f973041a7e6992d720ac625266cdd3, 2026)
   * License: Public Domain or Unlicense or MIT
 - `yuv2rgb.h`
   * Upstream: http://wss.co.uk/pinknoise/yuv2rgb/ (`yuv2rgb003.zip`)
@@ -925,7 +939,7 @@ Collection of single-file libraries used in Godot components.
 ## msdfgen
 
 - Upstream: https://github.com/Chlumsky/msdfgen
-- Version: 1.13 (1874bcf7d9624ccc85b4bc9a85d78116f690f35b, 2025)
+- Version: 1.13.1 (ec84cd53590bb114c5a7fa4fe7be5adafec6276a, 2026)
 - License: MIT
 
 Files extracted from the upstream source:
@@ -964,7 +978,7 @@ Patches:
 ## openxr
 
 - Upstream: https://github.com/KhronosGroup/OpenXR-SDK
-- Version: 1.1.63 (f2448a8797c85814aa892efc1ab8707900fbcc78, 2026)
+- Version: 1.1.65 (24a1f2b92d212501a2b1b8d30ffd53abf55fcfa8, 2026)
 - License: Apache 2.0
 
 Files extracted from upstream source:
@@ -994,6 +1008,8 @@ Additional:
 Patches:
 
 - `0001-remove-try-catch.patch` ([GH-123123](https://github.com/godotengine/godot/pull/123123))
+- `0002-keep-platform-filesystem.patch` retains the platform filesystem fallbacks
+  from 1.1.63 for Godot builds with `DISABLE_STD_FILESYSTEM`.
 
 
 ## pcre2
@@ -1066,7 +1082,7 @@ proposed by these libraries and better integrate them with Godot.
 ## sdl
 
 - Upstream: https://github.com/libsdl-org/SDL
-- Version: 3.4.20 (f00dc919ca35b9756316e86c4777392de442f9b2, 2026)
+- Version: 3.4.22 (4efb4a0d95e8187a77f2574d197e6843e483c5bf, 2026)
 - License: Zlib
 - Vendored: hidapi 0.14.0, license BSD-3-Clause
 
@@ -1100,7 +1116,7 @@ Files extracted from upstream source:
 ## spirv-cross
 
 - Upstream: https://github.com/KhronosGroup/SPIRV-Cross
-- Version: vulkan-sdk-1.4.335.0 (fb0c1a307cca4b4a9d891837bf4c44d17fe2d324, 2025)
+- Version: vulkan-sdk-1.4.363.0 (f11ba9f0b21ba8fc15153d50a2a1ae31ab1cf8f7, 2026)
 - License: Apache 2.0
 
 Files extracted from upstream source:
@@ -1116,7 +1132,7 @@ to generate Metal source from Vulkan SPIR-V.
 ## spirv-headers
 
 - Upstream: https://github.com/KhronosGroup/SPIRV-Headers
-- Version: vulkan-sdk-1.4.335.0 (b824a462d4256d720bebb40e78b9eb8f78bbb305, 2025)
+- Version: vulkan-sdk-1.4.363.0 (496543121ce6419f23d6fa5d7194ba66c36212d2, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1128,7 +1144,7 @@ Files extracted from upstream source:
 ## spirv-reflect
 
 - Upstream: https://github.com/KhronosGroup/SPIRV-Reflect
-- Version: vulkan-sdk-1.4.335.0 (ef913b3ab3da1becca3cf46b15a10667c67bebe5, 2025)
+- Version: vulkan-sdk-1.4.363.0 (f3e261fda74ca81b44d1941931c6b7b5fe236d0e, 2026)
 - License: Apache 2.0
 
 Version should be kept in sync with the one of the used Vulkan SDK (see `vulkan`
@@ -1143,7 +1159,6 @@ Patches:
 
 - `0001-zero-size-for-sc-sized-arrays.patch` ([GH-94985](https://github.com/godotengine/godot/pull/94985))
 - `0002-spirv-headers.patch` ([GH-111452](https://github.com/godotengine/godot/pull/111452))
-- `0003-findnode-id-lookup-table.patch` ([GH-121835](https://github.com/godotengine/godot/pull/121835))
 
 
 ## swappy-frame-pacing
@@ -1162,7 +1177,7 @@ Files extracted from upstream source:
 ## thorvg
 
 - Upstream: https://github.com/thorvg/thorvg
-- Version: 1.1.3 (589bc4120f2097fb1b135e552c2ef39f6581612b, 2026)
+- Version: 1.1.4 (47658a80842f3b3182aded036190edf459beabe7, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1178,26 +1193,34 @@ Patches:
 ## tinyexr
 
 - Upstream: https://github.com/syoyo/tinyexr
-- Version: 3.2.0 (6f470c9ab24bf3992bc512ce07e8ecb00d9bf105, 2026)
+- Version: 3.5.0 (b9502408878645e830583a87380bd2a3851438f6, 2026)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
 
-- `exr_reader.hh`
-- `streamreader.hh`
-- `tinyexr.{cc,h}`
-- `LICENSE`
+- `include/exr.h`, `deps/math/exr_math{,_impl}.h` and the headers in `src/`.
+- The C11 sources listed in `modules/tinyexr/SCsub`. Godot uses the in-memory
+  reader and writer. Omit standalone file I/O, GPU backends, HTJ2K, the
+  freestanding adapter, spectral and tone mapping utilities, and private
+  copies of compression libraries.
+- `LICENSE` and `NOTICE`, including the fpnge and Safe C attribution.
 
 Patches:
 
-- `0001-external-zlib.patch` ([GH-55115](https://github.com/godotengine/godot/pull/55115))
-- `0002-fix-multipart-header-stale-size.patch` ([GH-124638](https://github.com/godotengine/godot/pull/124638))
+- `0001-use-godot-codecs.patch` uses the same Zstandard and zlib providers as Godot.
+  `modules/tinyexr/exr_zlib.c` implements the DEFLATE interface.
+- `0002-portable-c11.patch` adapts pointer transfers and thread-count atomics for MSVC.
+- `0003-armv7-scalar.patch` limits the ARMv8 conversion intrinsics to AArch64.
+
+The old multipart header patch applied to the removed C++ parser. The C reader
+parses the header and offset tables of every part before loading the first
+supported flat image. The writer retains PIZ compression.
 
 
 ## ufbx
 
 - Upstream: https://github.com/ufbx/ufbx
-- Version: 0.23.1 (26a482ae66871d7de36eb722aa060bce95bce274, 2026)
+- Version: 0.25.0 (29903ab594e6c569e41ec1bf683aff23a5356116, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1209,15 +1232,20 @@ Files extracted from upstream source:
 ## vhacd
 
 - Upstream: https://github.com/kmammou/v-hacd
-- Version: git (1a49edf29c69039df15286181f2f27e17ceb9aef, 2020)
+- Version: 4.1.0 (22ec20a7f8ea221ab600df869369b9c6a258cb10, 2022)
+- Compatibility version: 2.3 (1a49edf29c69039df15286181f2f27e17ceb9aef, 2020)
 - License: BSD-3-Clause
 
-Files extracted from upstream source:
+Both versions use the same `LICENSE`. Default voxel simplification uses 4.1.
+Tetrahedral decomposition, custom concavity, clipping biases, minimum volume,
+downsampling, normalization and disabling hull approximation use 2.3 to keep
+existing mesh import settings effective.
 
-- From `src/VHACD_Lib/`: `inc`, `public` and `src`
-- `LICENSE`
+For 4.1, copy `include/VHACD.h` into `v4/` and apply
+`v4/patches/0001-isolate-v4-and-guard-threads.patch` from the repository root.
+Keep the local `v4/vhacd4.cpp` to compile the synchronous implementation once.
 
-Patches:
+For 2.3, copy `inc`, `public` and `src` from `src/VHACD_Lib/` and apply these patches:
 
 - `0001-bullet-namespace.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))
 - `0002-fpermissive-fix.patch` ([GH-27929](https://github.com/godotengine/godot/pull/27929))
@@ -1229,7 +1257,7 @@ Patches:
 ## volk
 
 - Upstream: https://github.com/zeux/volk
-- Version: vulkan-sdk-1.4.335.0 (4f3bcee79618a9abe79f4c717c50379197c77512, 2025)
+- Version: vulkan-sdk-1.4.363.0 (54fc0d7a72887cbfc5b030d26897b2b40ac53fb8, 2026)
 - License: MIT
 
 Version should be kept in sync with the one of the used Vulkan SDK (see `vulkan`
@@ -1244,7 +1272,7 @@ Files extracted from upstream source:
 ## vulkan
 
 - Upstream: https://github.com/KhronosGroup/Vulkan-Headers
-- Version: vulkan-sdk-1.4.335.0 (2fa203425eb4af9dfc6b03f97ef72b0b5bcb8350, 2025)
+- Version: vulkan-sdk-1.4.363.0 (6802bb4733b63ed5efd3adb308a6c885ef180ea1, 2026)
 - License: Apache 2.0
 
 Unless there is a specific reason to package a more recent version, please stick
@@ -1263,10 +1291,11 @@ Files extracted from upstream source:
 - `LICENSE.md`
 
 `vk_enum_string_helper.h` is taken from the matching `Vulkan-Utility-Libraries`
-SDK release: https://github.com/KhronosGroup/Vulkan-Utility-Libraries/blob/main/include/vulkan/vk_enum_string_helper.h
+SDK release: https://github.com/KhronosGroup/Vulkan-Utility-Libraries/blob/vulkan-sdk-1.4.363.0/include/vulkan/vk_enum_string_helper.h
+Version: vulkan-sdk-1.4.363.0 (57f01541b3959f2528f769043396e882851a7e75, 2026)
 
 `vk_mem_alloc.h` is taken from https://github.com/GPUOpen-LibrariesAndSDKs/VulkanMemoryAllocator
-Version: 3.3.0 (1d8f600fd424278486eade7ed3e877c99f0846b1, 2025)
+Version: 3.5.0 (0f1a757da579831283413295cc7f3b47eb521c77, 2026)
 `vk_mem_alloc.cpp` is a Godot file and should be preserved on updates.
 
 Patches:
@@ -1280,7 +1309,7 @@ Patches:
 ## wayland
 
 - Upstream: https://gitlab.freedesktop.org/wayland/wayland
-- Version: 1.24.0 (736d12ac67c20c60dc406dc49bb06be878501f86, 2025)
+- Version: 1.26.0 (87cc8a8728a923fc57938faa81ba0e74f34ecdc7, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1292,7 +1321,7 @@ Files extracted from upstream source:
 ## wayland-protocols
 
 - Upstream: https://gitlab.freedesktop.org/wayland/wayland-protocols
-- Version: 1.47 (88223018d1b578d0d8869866da66d9608e05f928, 2025)
+- Version: 1.50 (3eab2dccf4bfdd85c16d312a6c8c8fbc2a6e73a8, 2026)
 - License: MIT
 
 Files extracted from upstream source:
@@ -1392,7 +1421,7 @@ Patches:
 ## zlib
 
 - Upstream: https://github.com/madler/zlib
-- Version: 1.3.2 (da607da739fa6047df13e66a2af6b8bec7c2a498, 2026)
+- Version: 1.4 (99623ef7097352da7993ba614161fd6a311e046e, 2026)
 - License: zlib
 
 Files extracted from upstream source:
@@ -1404,10 +1433,32 @@ Files extracted from upstream source:
 ## zstd
 
 - Upstream: https://github.com/facebook/zstd
-- Version: 1.5.7 (f8745da6ff1ad1e7bab384bd1f9d742439278e99, 2025)
+- Version: 1.6.0 (916e8e70b33317d469a41ee837e47317807815c8, 2026)
 - License: BSD-3-Clause
 
 Files extracted from upstream source:
 
 - `lib/{common/,compress/,decompress/,zstd.h,zstd_errors.h}`
 - `LICENSE`
+
+
+## quickjs_ng
+
+- Upstream: https://github.com/quickjs-ng/quickjs
+- Version: 0.18.0 (`d7215b0ad3fc2c562e8317fd9bca058fd4863804`)
+- License: MIT
+
+The four core C sources and root headers are retained. CLI, libc bindings, module
+loading, and operating-system APIs are not built into the YouTube solver.
+
+
+## yt_dlp_ejs
+
+- Upstream: https://github.com/yt-dlp/ejs
+- Version: 0.9.0
+- License: Unlicense, MIT and ISC (bundled dependencies)
+
+Official core/lib minified bundles, unmodified and verified against the SHA3-512
+hashes in yt-dlp 2026.12.12. License notices are retained in the bundles and
+`THIRD_PARTY_NOTICES.txt`. Native extraction provenance is in
+`modules/youtube/upstream.json`.

@@ -306,7 +306,7 @@ function GodotSampleDriver(audioContext, positionWorkletPath) {
 
 		const node = {};
 		function attachWorklet() {
-			if (!source) {
+			if (!source || !ctx || ctx.state === 'closed') {
 				return; // Already stopped.
 			}
 			if (audioPositionWorkletNodes.length > 0) {
@@ -317,19 +317,18 @@ function GodotSampleDriver(audioContext, positionWorkletPath) {
 			const end = loopEnd ? Math.min(loopEnd, length) : length;
 			worklet.port.onmessage = (event) => {
 				const [id, data] = event.data;
-				if (id != workletId) {
+				if (id !== workletId || !started || paused) {
 					return;
 				}
 				processed += data;
-				if (processed > end) {
-					processed -= end;
-					if (looping) {
-						processed += loopBegin;
-					}
+				if (processed >= end) {
+					processed = looping && end > loopBegin
+						? loopBegin + (processed - end) % (end - loopBegin)
+						: end;
 				}
 			};
 			worklet.parameters.get('id').setValueAtTime(workletId, ctx.currentTime);
-			worklet.parameters.get('scale').setValueAtTime(pitchScale, ctx.currentTime);
+			worklet.parameters.get('scale').setValueAtTime(paused ? 0 : pitchScale, ctx.currentTime);
 			source.connect(worklet);
 		}
 		/** @param {!Array<number>} newBuses */
@@ -404,8 +403,9 @@ function GodotSampleDriver(audioContext, positionWorkletPath) {
 			// Source
 			source = ctx.createBufferSource();
 			source.buffer = getStream(streamId).getBuffer();
+			const currentSource = source;
 			source.onended = (_) => {
-				if (paused) {
+				if (paused || currentSource !== source) {
 					return;
 				}
 				node.stop();
@@ -428,7 +428,14 @@ function GodotSampleDriver(audioContext, positionWorkletPath) {
 			// Worklet
 			workletId = Math.floor(Math.random() * MAX_SAFE_FLOAT32_INTEGER);
 			if (audioPositionWorkletPromise) { // Unavailable outside secure contexts.
-				audioPositionWorkletPromise.then(attachWorklet).catch((err) => {
+				audioPositionWorkletPromise.then(() => {
+					if (source === currentSource) {
+						attachWorklet();
+					}
+				}).catch((err) => {
+					if (source !== currentSource) {
+						return;
+					}
 					const newErr = new Error('Failed to create PositionWorklet.');
 					newErr.cause = err;
 					GodotRuntime.error(newErr);
@@ -536,27 +543,31 @@ function GodotSampleDriver(audioContext, positionWorkletPath) {
 	 * @param {number} toIndex
 	 */
 	function moveBus(fromIndex, toIndex) {
-		if (fromIndex < 1 || toIndex < 1) {
+		if (fromIndex < 1 || (toIndex < 1 && toIndex !== -1)) {
 			GodotRuntime.error('Invalid bus index, driver bug');
 			return;
 		}
 		const movedBus = getBus(fromIndex);
-		if (!movedBus) {
+		if (!movedBus || fromIndex === toIndex) {
 			return;
 		}
 		const newBuses = buses.filter((_, i) => i !== fromIndex);
-		// Inserts at index.
-		newBuses.splice(toIndex - 1, 0, movedBus);
+		// AudioServer passes an insertion position in the original order.
+		if (toIndex === -1) {
+			newBuses.push(movedBus);
+		} else {
+			newBuses.splice(toIndex > fromIndex ? toIndex - 1 : toIndex, 0, movedBus);
+		}
 		buses = newBuses;
 	}
 	/** @param {number} index */
 	function addBusAt(index) {
-		if (index < 1) {
+		if (index < 1 && index !== -1) {
 			GodotRuntime.error('Invalid bus index, driver bug');
 			return;
 		}
 		const bus = createBus();
-		if (index !== bus.getId()) {
+		if (index !== -1 && index !== bus.getId()) {
 			moveBus(bus.getId(), index);
 		}
 		if (bus.getId() === 0) {
@@ -731,7 +742,6 @@ const _GodotAudio = {
 
 		close_async: function (resolve, reject) {
 			const ctx = GodotAudio.ctx;
-			GodotAudio.ctx = null;
 			// Audio was not initialized.
 			if (!ctx) {
 				resolve();
@@ -742,6 +752,7 @@ const _GodotAudio = {
 				GodotAudio.sample_driver.clear();
 				GodotAudio.sample_driver = null;
 			}
+			GodotAudio.ctx = null;
 			// Remove latency callback
 			if (GodotAudio.interval) {
 				clearInterval(GodotAudio.interval);
@@ -899,7 +910,7 @@ const _GodotAudioSampleDriver = {
 	},
 
 	godot_audio_sample_start__proxy: 'sync',
-	godot_audio_sample_start__sig: 'viiiifii',
+	godot_audio_sample_start__sig: 'viiiffii',
 	godot_audio_sample_start: function (p_playback, p_stream, p_bus, p_offset, p_pitch_scale, p_volume, p_paused) {
 		if (!GodotAudio.sample_driver) {
 			return;
@@ -1095,35 +1106,65 @@ const GodotAudioWorklet = {
 		promise: null,
 		worklet: null,
 		ring_buffer: null,
+		context: null,
+		generation: 0,
+		closing: true,
+
+		active: function (generation, ctx) {
+			return generation === GodotAudioWorklet.generation && !GodotAudioWorklet.closing
+				&& ctx && GodotAudioWorklet.context === ctx && GodotAudio.ctx === ctx && ctx.state !== 'closed';
+		},
 
 		create: function (channels) {
 			const path = GodotConfig.locate_file('godot.audio.worklet.js');
-			GodotAudioWorklet.promise = GodotAudio.ctx.audioWorklet
+			const ctx = GodotAudio.ctx;
+			const generation = ++GodotAudioWorklet.generation;
+			GodotAudioWorklet.context = ctx;
+			GodotAudioWorklet.closing = false;
+			GodotAudioWorklet.promise = ctx.audioWorklet
 				.addModule(path)
 				.then(function () {
+					if (!GodotAudioWorklet.active(generation, ctx)) {
+						return;
+					}
 					GodotAudioWorklet.worklet = new AudioWorkletNode(
-						GodotAudio.ctx,
+						ctx,
 						'godot-processor',
 						{
 							outputChannelCount: [channels],
 						}
 					);
-					return Promise.resolve();
+				}).catch(function (error) {
+					if (generation === GodotAudioWorklet.generation && !GodotAudioWorklet.closing) {
+						GodotRuntime.error('Error starting AudioDriverWorklet', error);
+					}
 				});
 			GodotAudio.driver = GodotAudioWorklet;
 		},
 
 		start: function (in_buf, out_buf, state) {
+			const generation = GodotAudioWorklet.generation;
+			const ctx = GodotAudioWorklet.context;
 			GodotAudioWorklet.promise.then(function () {
 				const node = GodotAudioWorklet.worklet;
-				node.connect(GodotAudio.ctx.destination);
+				if (!GodotAudioWorklet.active(generation, ctx) || !node) {
+					return;
+				}
+				node.connect(ctx.destination);
 				node.port.postMessage({
 					'cmd': 'start',
 					'data': [state, in_buf, out_buf],
 				});
 				node.port.onmessage = function (event) {
+					if (!GodotAudioWorklet.active(generation, ctx) || GodotAudioWorklet.worklet !== node) {
+						return;
+					}
 					GodotRuntime.error(event.data);
 				};
+			}).catch(function (error) {
+				if (generation === GodotAudioWorklet.generation && !GodotAudioWorklet.closing) {
+					GodotRuntime.error(error);
+				}
 			});
 		},
 
@@ -1188,24 +1229,30 @@ const GodotAudioWorklet = {
 					send(port);
 				};
 			}
-			GodotAudioWorklet.ring_buffer = new RingBuffer();
+			const generation = GodotAudioWorklet.generation;
+			const ctx = GodotAudioWorklet.context;
+			const ring_buffer = new RingBuffer();
+			GodotAudioWorklet.ring_buffer = ring_buffer;
 			GodotAudioWorklet.promise.then(function () {
 				const node = GodotAudioWorklet.worklet;
+				if (!GodotAudioWorklet.active(generation, ctx) || !node) {
+					return;
+				}
 				const buffer = GodotRuntime.heapSlice(HEAPF32, p_out_buf, p_out_size);
-				node.connect(GodotAudio.ctx.destination);
+				node.connect(ctx.destination);
 				node.port.postMessage({
 					'cmd': 'start_nothreads',
 					'data': [buffer, p_in_size],
 				});
 				node.port.onmessage = function (event) {
-					if (!GodotAudioWorklet.worklet) {
+					if (!GodotAudioWorklet.active(generation, ctx) || GodotAudioWorklet.worklet !== node) {
 						return;
 					}
 					if (event.data['cmd'] === 'read') {
 						const read = event.data['data'];
-						GodotAudioWorklet.ring_buffer.consumed(
+						ring_buffer.consumed(
 							read,
-							GodotAudioWorklet.worklet.port
+							node.port
 						);
 					} else if (event.data['cmd'] === 'input') {
 						const buf = event.data['data'];
@@ -1213,11 +1260,15 @@ const GodotAudioWorklet = {
 							GodotRuntime.error('Input chunk is too big');
 							return;
 						}
-						GodotAudioWorklet.ring_buffer.receive(buf);
+						ring_buffer.receive(buf);
 					} else {
 						GodotRuntime.error(event.data);
 					}
 				};
+			}).catch(function (error) {
+				if (generation === GodotAudioWorklet.generation && !GodotAudioWorklet.closing) {
+					GodotRuntime.error(error);
+				}
 			});
 		},
 
@@ -1226,26 +1277,28 @@ const GodotAudioWorklet = {
 		},
 
 		close: function () {
-			return new Promise(function (resolve, reject) {
-				if (GodotAudioWorklet.promise === null) {
-					return;
+			// Pending module loading must not hold shutdown open. Its continuations
+			// check this lifetime before creating nodes or accessing native buffers.
+			GodotAudioWorklet.closing = true;
+			const node = GodotAudioWorklet.worklet;
+			GodotAudioWorklet.worklet = null;
+			GodotAudioWorklet.promise = null;
+			GodotAudioWorklet.context = null;
+			GodotAudioWorklet.ring_buffer = null;
+			if (node) {
+				node.port.onmessage = null;
+				try {
+					node.port.postMessage({ 'cmd': 'stop', 'data': null });
+				} catch (error) {
+					GodotRuntime.error(error);
 				}
-				const p = GodotAudioWorklet.promise;
-				p.then(function () {
-					GodotAudioWorklet.worklet.port.postMessage({
-						'cmd': 'stop',
-						'data': null,
-					});
-					GodotAudioWorklet.worklet.disconnect();
-					GodotAudioWorklet.worklet.port.onmessage = null;
-					GodotAudioWorklet.worklet = null;
-					GodotAudioWorklet.promise = null;
-					resolve();
-				}).catch(function (err) {
-					// Aborted?
-					GodotRuntime.error(err);
-				});
-			});
+				try {
+					node.disconnect();
+				} catch (error) {
+					GodotRuntime.error(error);
+				}
+			}
+			return Promise.resolve();
 		},
 	},
 

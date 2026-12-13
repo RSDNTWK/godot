@@ -280,22 +280,20 @@ enum ManifoldProperty {
 	MANIFOLD_PROPERTY_MAX
 };
 
+static constexpr double MANIFOLD_MERGE_TOLERANCE = 2.0 * FLT_EPSILON;
+
 static void _unpack_manifold(
 		const manifold::Manifold &p_manifold,
-		const HashMap<int32_t, Ref<Material>> &p_mesh_materials,
+		const HashMap<uint32_t, Ref<Material>> &p_mesh_materials,
 		CSGBrush *r_mesh_merge) {
 	manifold::MeshGL64 mesh = p_manifold.GetMeshGL64();
 
 	constexpr int32_t order[3] = { 0, 2, 1 };
 
-	for (size_t run_i = 0; run_i < mesh.runIndex.size() - 1; run_i++) {
-		uint32_t original_id = -1;
-		if (run_i < mesh.runOriginalID.size()) {
-			original_id = mesh.runOriginalID[run_i];
-		}
-
+	for (size_t run_i = 0; run_i + 1 < mesh.runIndex.size(); run_i++) {
+		const uint32_t original_id = run_i < mesh.runOriginalID.size() ? mesh.runOriginalID[run_i] : 0;
 		Ref<Material> material;
-		if (p_mesh_materials.has(original_id)) {
+		if (original_id != 0 && p_mesh_materials.has(original_id)) {
 			material = p_mesh_materials[original_id];
 		}
 		// Find or reserve a material ID in the brush.
@@ -391,7 +389,7 @@ static String _export_meshgl_as_json(const manifold::MeshGL64 &p_mesh) {
 	}
 	mesh_dict["halfedgeTangent"] = halfedge_tangent;
 
-	mesh_dict["tolerance"] = p_mesh.tolerance;
+	mesh_dict["tolerance"] = MANIFOLD_MERGE_TOLERANCE;
 
 	String json_string = JSON::stringify(mesh_dict);
 	return json_string;
@@ -401,7 +399,7 @@ static String _export_meshgl_as_json(const manifold::MeshGL64 &p_mesh) {
 static void _pack_manifold(
 		const CSGBrush *const p_mesh_merge,
 		manifold::Manifold &r_manifold,
-		HashMap<int32_t, Ref<Material>> &p_mesh_materials,
+		HashMap<uint32_t, Ref<Material>> &p_mesh_materials,
 		CSGShape3D *p_csg_shape) {
 	ERR_FAIL_NULL_MSG(p_mesh_merge, "p_mesh_merge is null");
 	ERR_FAIL_NULL_MSG(p_csg_shape, "p_shape is null");
@@ -418,13 +416,14 @@ static void _pack_manifold(
 	mesh.vertProperties.reserve(p_mesh_merge->faces.size() * 3 * MANIFOLD_PROPERTY_MAX);
 
 	// Make a run of triangles for each material.
+	uint32_t next_id = manifold::Manifold::ReserveIDs(faces_by_material.size());
 	for (const KeyValue<uint32_t, Vector<CSGBrush::Face>> &E : faces_by_material) {
 		const uint32_t material_id = E.key;
 		const Vector<CSGBrush::Face> &faces = E.value;
 		mesh.runIndex.push_back(mesh.triVerts.size());
 
 		// Associate the material with an ID.
-		uint32_t reserved_id = r_manifold.ReserveIDs(1);
+		const uint32_t reserved_id = next_id++;
 		mesh.runOriginalID.push_back(reserved_id);
 		Ref<Material> material;
 		if (material_id < p_mesh_merge->materials.size()) {
@@ -456,9 +455,8 @@ static void _pack_manifold(
 	}
 	// runIndex needs an explicit end value.
 	mesh.runIndex.push_back(mesh.triVerts.size());
-	mesh.tolerance = 2 * FLT_EPSILON;
 	ERR_FAIL_COND_MSG(mesh.vertProperties.size() % mesh.numProp != 0, "Invalid vertex properties size.");
-	mesh.Merge();
+	mesh = mesh.Merge(MANIFOLD_MERGE_TOLERANCE);
 #ifdef DEV_ENABLED
 	print_verbose(_export_meshgl_as_json(mesh));
 #endif // DEV_ENABLED
@@ -491,7 +489,7 @@ CSGBrush *CSGShape3D::_get_brush() {
 	memdelete(brush);
 	brush = nullptr;
 	CSGBrush *n = _build_brush();
-	HashMap<int32_t, Ref<Material>> mesh_materials;
+	HashMap<uint32_t, Ref<Material>> mesh_materials;
 	manifold::Manifold root_manifold;
 	_pack_manifold(n, root_manifold, mesh_materials, this);
 	manifold::OpType current_op = ManifoldOperation::convert_csg_op(get_operation());

@@ -215,7 +215,8 @@ License: Apache-2.0
 
 Files: thirdparty/basis_universal/*
 Comment: Basis Universal
-Copyright: 2019-2025, Binomial LLC.
+Copyright: 2019-2026, Binomial LLC.
+ 2016, The Android Open Source Project
 License: Apache-2.0
 
 Files: thirdparty/brotli/*
@@ -338,6 +339,12 @@ Copyright: 2009, Florian Loitsch
  2018-2023, The simdjson authors
 License: Expat and Apache-2.0
 
+Files: thirdparty/hlsjs/*
+Comment: HLS.js
+Copyright: 2017, Dailymotion
+ 2013-2015, Brightcove
+License: Apache-2.0
+
 Files: thirdparty/harfbuzz/*
 Comment: HarfBuzz text shaping library
 Copyright: 2010-2022, Google, Inc.
@@ -376,7 +383,7 @@ License: BSD-3-clause
 
 Files: thirdparty/libjpeg-turbo/*
 Comment: libjpeg-turbo
-Copyright: 2009-2025, D. R. Commander
+Copyright: 2009-2026, D. R. Commander
  2015, Viktor Szathmáry.
  1991-2020, Thomas G. Lane, Guido Vollbeding
 License: BSD-3-clause and IJG
@@ -415,6 +422,23 @@ Files: thirdparty/libwebp/*
 Comment: WebP codec
 Copyright: 2010, Google Inc.
 License: BSD-3-clause
+
+Files: thirdparty/quickjs_ng/*
+Comment: QuickJS-NG embedded JavaScript engine
+Copyright: 2017-2026, Fabrice Bellard and the QuickJS-NG contributors
+License: Expat
+
+Files: thirdparty/yt_dlp_ejs/*
+Comment: yt-dlp EJS challenge solver with bundled JavaScript dependencies
+Copyright: yt-dlp-ejs contributors
+ 2019-2025, Meriyah contributors
+ 2015, David Bonnet
+License: Unlicense and Expat and ISC
+
+Files: thirdparty/lzma2606/*
+Comment: LZMA SDK (7-Zip SDK)
+Copyright: Igor Pavlov
+License: Public-Domain
 
 Files: thirdparty/manifold/*
 Comment: Manifold
@@ -610,9 +634,20 @@ License: Expat
 
 Files: thirdparty/tinyexr/*
 Comment: TinyEXR
-Copyright: 2014-2021, Syoyo Fujita
+Copyright: 2014-2026, Syoyo Fujita and TinyEXR contributors
  2002, Industrial Light & Magic, a division of Lucas Digital Ltd. LLC
 License: BSD-3-clause
+
+Files: thirdparty/tinyexr/src/exr_fpnge.c
+ thirdparty/tinyexr/src/exr_simd_x86.c
+Comment: TinyEXR fpnge-derived compression routines
+Copyright: 2021, Google LLC
+License: Apache-2.0
+
+Files: thirdparty/tinyexr/src/safec.h
+Comment: Safe C annotations (Apache 2.0 with LLVM exceptions)
+Copyright: LLVM Project contributors
+License: Apache-2.0
 
 Files: thirdparty/ufbx/*
 Comment: ufbx
@@ -620,7 +655,7 @@ Copyright: 2020, Samuli Raivio
 License: Expat
 
 Files: thirdparty/vhacd/*
-Comment: V-HACD
+Comment: V-HACD 4.1 and V-HACD 2.3 compatibility implementation
 Copyright: 2011, Khaled Mamou
  2003-2009, Erwin Coumans
 License: BSD-3-clause
@@ -2276,6 +2311,13 @@ License: OFL-1.1
  DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
  FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE.
 
+License: Public-Domain
+ LZMA SDK is written and placed in the public domain by Igor Pavlov.
+ .
+ Anyone is free to copy, modify, publish, use, compile, sell, or distribute
+ the original LZMA SDK code, either in source code form or as a compiled
+ binary, for any purpose, commercial or non-commercial, and by any means.
+
 License: Unicode
  UNICODE LICENSE V3
  .
@@ -2390,3 +2432,16 @@ License: Zlib
  2. Altered source versions must be plainly marked as such, and must not be
     misrepresented as being the original software.
  3. This notice may not be removed or altered from any source distribution.
+
+License: ISC
+ Permission to use, copy, modify, and/or distribute this software for any purpose
+ with or without fee is hereby granted, provided that the above copyright notice
+ and this permission notice appear in all copies.
+ .
+ THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH
+ REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY
+ AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT,
+ INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM
+ LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR
+ OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR
+ PERFORMANCE OF THIS SOFTWARE.

@@ -23,6 +23,7 @@ thirdparty_sources = [
     "src/vhacdRaycastMesh.cpp",
     "src/VHACD.cpp",
     "src/btConvexHullComputer.cpp",
+    "v4/vhacd4.cpp",
 ]
 
 thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]

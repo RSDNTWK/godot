@@ -33,9 +33,7 @@
 #include "core/io/file_access.h"
 #include "core/math/math_funcs.h"
 
-#include <zlib.h>
-// zlib should come before including tinyexr.
-#include <thirdparty/tinyexr/tinyexr.h>
+#include <exr.h>
 
 #include <cstdlib>
 
@@ -96,7 +94,7 @@ static int get_target_pixel_type(Image::Format p_format) {
 		case Image::FORMAT_RGF:
 		case Image::FORMAT_RGBF:
 		case Image::FORMAT_RGBAF:
-			return TINYEXR_PIXELTYPE_FLOAT;
+			return EXR_PIXEL_FLOAT;
 		case Image::FORMAT_RH:
 		case Image::FORMAT_RGH:
 		case Image::FORMAT_RGBH:
@@ -106,7 +104,7 @@ static int get_target_pixel_type(Image::Format p_format) {
 		case Image::FORMAT_RG8:
 		case Image::FORMAT_RGB8:
 		case Image::FORMAT_RGBA8:
-			return TINYEXR_PIXELTYPE_HALF;
+			return EXR_PIXEL_HALF;
 		default:
 			return -1;
 	}
@@ -114,9 +112,9 @@ static int get_target_pixel_type(Image::Format p_format) {
 
 static int get_pixel_type_size(int p_pixel_type) {
 	switch (p_pixel_type) {
-		case TINYEXR_PIXELTYPE_HALF:
+		case EXR_PIXEL_HALF:
 			return 2;
-		case TINYEXR_PIXELTYPE_FLOAT:
+		case EXR_PIXEL_FLOAT:
 			return 4;
 	}
 	return -1;
@@ -155,21 +153,13 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 		return Vector<uint8_t>();
 	}
 
-	EXRHeader header;
-	InitEXRHeader(&header);
-
-	EXRImage image;
-	InitEXRImage(&image);
-
 	const int max_channels = 4;
 
 	// Godot does not support more than 4 channels,
 	// so we can preallocate header infos on the stack and use only the subset we need
 	PackedByteArray channels[max_channels];
-	unsigned char *channels_ptrs[max_channels];
-	EXRChannelInfo channel_infos[max_channels];
-	int pixel_types[max_channels];
-	int requested_pixel_types[max_channels] = { -1 };
+	void *channels_ptrs[max_channels] = {};
+	exr_channel channel_infos[max_channels] = {};
 
 	// Gimp and Blender are a bit annoying so order of channels isn't straightforward.
 	const int channel_mappings[4][4] = {
@@ -201,13 +191,13 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 			// De-interleave channels
 
 			PackedByteArray &dst = channels[channel_index];
-			dst.resize(pixel_count * target_pixel_type_size);
+			ERR_FAIL_COND_V(dst.resize(pixel_count * target_pixel_type_size) != OK, Vector<uint8_t>());
 
 			uint8_t *dst_w = dst.ptrw();
 
-			if (src_pixel_type == SRC_FLOAT && target_pixel_type == TINYEXR_PIXELTYPE_FLOAT) {
+			if (src_pixel_type == SRC_FLOAT && target_pixel_type == EXR_PIXEL_FLOAT) {
 				// Note: we don't save mipmaps
-				CRASH_COND(src_data.size() < pixel_count * channel_count * target_pixel_type_size);
+				CRASH_COND(src_data.size() < int64_t(pixel_count) * channel_count * target_pixel_type_size);
 
 				const float *src_rp = (float *)src_r;
 				float *dst_wp = (float *)dst_w;
@@ -223,8 +213,8 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 					dst_wp[i] = src_float;
 				}
 
-			} else if (src_pixel_type == SRC_HALF && target_pixel_type == TINYEXR_PIXELTYPE_HALF) {
-				CRASH_COND(src_data.size() < pixel_count * channel_count * target_pixel_type_size);
+			} else if (src_pixel_type == SRC_HALF && target_pixel_type == EXR_PIXEL_HALF) {
+				CRASH_COND(src_data.size() < int64_t(pixel_count) * channel_count * target_pixel_type_size);
 
 				const uint16_t *src_rp = (uint16_t *)src_r;
 				uint16_t *dst_wp = (uint16_t *)dst_w;
@@ -245,8 +235,8 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 					}
 				}
 
-			} else if (src_pixel_type == SRC_BYTE && target_pixel_type == TINYEXR_PIXELTYPE_HALF) {
-				CRASH_COND(src_data.size() < pixel_count * channel_count);
+			} else if (src_pixel_type == SRC_BYTE && target_pixel_type == EXR_PIXEL_HALF) {
+				CRASH_COND(src_data.size() < int64_t(pixel_count) * channel_count);
 
 				const uint8_t *src_rp = (uint8_t *)src_r;
 				uint16_t *dst_wp = (uint16_t *)dst_w;
@@ -267,43 +257,38 @@ Vector<uint8_t> save_exr_buffer(const Ref<Image> &p_img, bool p_grayscale, bool 
 
 			channels_ptrs[remapped_index] = dst_w;
 
-			// No conversion
-			pixel_types[remapped_index] = target_pixel_type;
-			requested_pixel_types[remapped_index] = target_pixel_type;
-
-			// Write channel name
-			if (p_grayscale) {
-				channel_infos[remapped_index].name[0] = 'Y';
-				channel_infos[remapped_index].name[1] = '\0';
-			} else {
-				const char *rgba = "RGBA";
-				channel_infos[remapped_index].name[0] = rgba[channel_index];
-				channel_infos[remapped_index].name[1] = '\0';
-			}
+			exr_channel &channel = channel_infos[remapped_index];
+			channel.pixel_type = static_cast<exr_pixel_type>(target_pixel_type);
+			channel.x_sampling = 1;
+			channel.y_sampling = 1;
+			channel.name[0] = p_grayscale ? 'Y' : "RGBA"[channel_index];
 		}
 	}
 
-	image.images = channels_ptrs;
-	image.num_channels = channel_count;
-	image.width = p_img->get_width();
-	image.height = p_img->get_height();
+	// The writer borrows the sorted channel list and planes for this call.
+	exr_part part = {};
+	part.width = p_img->get_width();
+	part.height = p_img->get_height();
+	part.images = channels_ptrs;
+	part.header.data_window = { 0, 0, part.width - 1, part.height - 1 };
+	part.header.display_window = part.header.data_window;
+	part.header.pixel_aspect_ratio = 1.0f;
+	part.header.screen_window_width = 1.0f;
+	part.header.num_channels = channel_count;
+	part.header.channels = channel_infos;
+	part.header.compression = EXR_COMPRESSION_PIZ;
+	exr_image image = {};
+	image.num_parts = 1;
+	image.parts = &part;
 
-	header.num_channels = image.num_channels;
-	header.channels = channel_infos;
-	header.pixel_types = pixel_types;
-	header.requested_pixel_types = requested_pixel_types;
-	header.compression_type = TINYEXR_COMPRESSIONTYPE_PIZ;
-
-	unsigned char *mem = nullptr;
-	const char *err = nullptr;
-
-	size_t bytes = SaveEXRImageToMemory(&image, &header, &mem, &err);
-	if (err && *err != OK) {
-		return Vector<uint8_t>();
-	}
+	void *mem = nullptr;
+	size_t bytes = 0;
+	const exr_result result = exr_save_to_memory(&mem, &bytes, nullptr, &image, EXR_COMPRESSION_PIZ);
+	ERR_FAIL_COND_V_MSG(result != EXR_SUCCESS, Vector<uint8_t>(), exr_result_string(result));
 	Vector<uint8_t> buffer;
-	buffer.resize(bytes);
-	memcpy(buffer.ptrw(), mem, bytes);
+	if (buffer.resize(bytes) == OK) {
+		memcpy(buffer.ptrw(), mem, bytes);
+	}
 	free(mem);
 	return buffer;
 }

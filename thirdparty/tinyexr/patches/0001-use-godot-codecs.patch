@@ -1,0 +1,95 @@
+diff --git a/thirdparty/tinyexr/src/exr_codec.c b/thirdparty/tinyexr/src/exr_codec.c
+--- a/thirdparty/tinyexr/src/exr_codec.c
++++ b/thirdparty/tinyexr/src/exr_codec.c
+@@ -48,7 +48,7 @@
+ #ifdef EXR_USE_LIBDEFLATE
+     if (zlib_uses_libdeflate()) return "libdeflate";
+ #endif
+-    return "in-tree";
++    return "zlib";
+ }
+ 
+ __unsafe exr_result exr_zlib_inflate(const uint8_t *src, size_t src_size,
+diff --git a/thirdparty/tinyexr/src/exr_zstd.c b/thirdparty/tinyexr/src/exr_zstd.c
+--- a/thirdparty/tinyexr/src/exr_zstd.c
++++ b/thirdparty/tinyexr/src/exr_zstd.c
+@@ -8,7 +8,7 @@
+ #include "exr_out_buf.h"
+ #include "exr_internal.h"
+ #include "exr_safec_helpers.h"
+-#include "tinyexr_zstd.h"
++#include <zstd.h>
+ 
+ #define EXR_ZSTD_LEVEL 3
+ 
+@@ -28,21 +28,21 @@
+     size_t wsize, capacity;
+     ZSTD_DCtx *dctx;
+ 
+-    wsize = tinyexr_zstd_ZSTD_estimateDCtxSize();
++    wsize = ZSTD_estimateDCtxSize();
+     if (wsize == 0) return EXR_ERROR_CORRUPT; /* defensive: never happens */
+     if (exr_add_ovf(wsize, 7u, &capacity)) return EXR_ERROR_OUT_OF_MEMORY;
+     base = exr_safec_malloc_u8(a, capacity);
+     if (!base) return EXR_ERROR_OUT_OF_MEMORY;
+     ws = base + ((-(uintptr_t)base) & 7u);
+-    dctx = tinyexr_zstd_ZSTD_initStaticDCtx(ws, wsize);
++    dctx = ZSTD_initStaticDCtx(ws, wsize);
+     if (!dctx) { exr_safec_free(a, base); return EXR_ERROR_CORRUPT; }
+-    n = tinyexr_zstd_ZSTD_decompressDCtx(dctx, dst, dst_size, src, src_size);
++    n = ZSTD_decompressDCtx(dctx, dst, dst_size, src, src_size);
+     exr_safec_free(a, base);
+ #else
+     (void)a;
+-    n = tinyexr_zstd_decompress(dst, dst_size, src, src_size);
++    n = ZSTD_decompress(dst, dst_size, src, src_size);
+ #endif
+-    if (tinyexr_zstd_is_error(n) || n != dst_size) return EXR_ERROR_CORRUPT;
++    if (ZSTD_isError(n) || n != dst_size) return EXR_ERROR_CORRUPT;
+     return EXR_SUCCESS;
+ }
+ 
+@@ -60,16 +60,16 @@
+     uint8_t *_Owned _Nullable comp;
+     out->status = EXR_SUCCESS;
+     if (n != 0) {
+-        size_t bound = tinyexr_zstd_compress_bound(n);
+-        if (tinyexr_zstd_is_error(bound) || bound == 0)
++        size_t bound = ZSTD_compressBound(n);
++        if (ZSTD_isError(bound) || bound == 0)
+             return out->status = EXR_ERROR_CORRUPT;
+         comp = exr_safec_malloc_u8(a, bound);
+         if (!comp) return out->status = EXR_ERROR_OUT_OF_MEMORY;
+         size_t clen;
+ #ifdef EXR_FREESTANDING
+-        size_t work = tinyexr_zstd_ZSTD_estimateCCtxSize(EXR_ZSTD_LEVEL);
++        size_t work = ZSTD_estimateCCtxSize(EXR_ZSTD_LEVEL);
+         size_t capacity;
+-        if (work == 0 || tinyexr_zstd_is_error(work) || exr_add_ovf(work, 7u, &capacity)) {
++        if (work == 0 || ZSTD_isError(work) || exr_add_ovf(work, 7u, &capacity)) {
+             exr_safec_free(a, comp);
+             return out->status = EXR_ERROR_CORRUPT;
+         }
+@@ -79,18 +79,18 @@
+             return out->status = EXR_ERROR_OUT_OF_MEMORY;
+         }
+         uint8_t *workspace = base + ((-(uintptr_t)base) & 7u);
+-        ZSTD_CCtx *cctx = tinyexr_zstd_ZSTD_initStaticCCtx(workspace, work);
++        ZSTD_CCtx *cctx = ZSTD_initStaticCCtx(workspace, work);
+         if (!cctx) {
+             exr_safec_free(a, base);
+             exr_safec_free(a, comp);
+             return out->status = EXR_ERROR_CORRUPT;
+         }
+-        clen = tinyexr_zstd_ZSTD_compressCCtx(cctx, comp, bound, src, n, EXR_ZSTD_LEVEL);
++        clen = ZSTD_compressCCtx(cctx, comp, bound, src, n, EXR_ZSTD_LEVEL);
+         exr_safec_free(a, base);
+ #else
+-        clen = tinyexr_zstd_compress(comp, bound, src, n, EXR_ZSTD_LEVEL);
++        clen = ZSTD_compress(comp, bound, src, n, EXR_ZSTD_LEVEL);
+ #endif
+-        if (!tinyexr_zstd_is_error(clen) && clen < n) {
++        if (!ZSTD_isError(clen) && clen < n) {
+             (void)_Take(out->data);
+             out->data = comp;
+             out->size = clen;

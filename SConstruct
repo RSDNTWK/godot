@@ -314,6 +314,7 @@ opts.Add(BoolVariable("engine_update_check", "Enable engine update checks in the
 opts.Add(BoolVariable("steamapi", "Enable minimal SteamAPI integration for usage time tracking (editor only)", False))
 opts.Add("cache_path", "Path to a directory where SCons cache files will be stored. No value disables the cache.", "")
 opts.Add("cache_limit", "Max size (in GiB) for the SCons cache. 0 means no limit.", "0")
+opts.Add(BoolVariable("library_reuse", "Verify and reuse static libraries after removing loose objects", False))
 opts.Add(
     BoolVariable(
         "redirect_build_objects",
@@ -348,9 +349,13 @@ opts.Add(BoolVariable("builtin_libogg", "Use the built-in libogg library", True)
 opts.Add(BoolVariable("builtin_libpng", "Use the built-in libpng library", True))
 opts.Add(BoolVariable("builtin_libtheora", "Use the built-in libtheora library", True))
 opts.Add(BoolVariable("builtin_libvorbis", "Use the built-in libvorbis library", True))
+opts.Add(BoolVariable("builtin_libvpx", "Use the built-in libvpx library", True))
 opts.Add(BoolVariable("builtin_libwebp", "Use the built-in libwebp library", True))
+opts.Add(BoolVariable("builtin_opus", "Use the built-in Opus library", True))
 opts.Add(BoolVariable("builtin_wslay", "Use the built-in wslay library", True))
 opts.Add(BoolVariable("builtin_mbedtls", "Use the built-in mbedTLS library", True))
+opts.Add(EnumVariable("tls_backend", "TLS and core cryptography backend", "openssl", ["openssl", "mbedtls"]))
+opts.Add("openssl_dir", "Override the target OpenSSL 3.5 SDK prefix", "")
 opts.Add(BoolVariable("builtin_miniupnpc", "Use the built-in miniupnpc library", True))
 opts.Add(BoolVariable("builtin_openxr", "Use the built-in OpenXR library", True))
 opts.Add(BoolVariable("builtin_pcre2", "Use the built-in PCRE2 library", True))
@@ -730,6 +735,16 @@ if not env["rendering_device"] or not (env["forward_mobile_renderer"] or env["fo
 # Must happen after the flags' definition, as configure is when most flags
 # are actually handled to change compile options, etc.
 detect.configure(env)
+
+if env["tls_backend"] == "openssl" and not env["openssl_dir"]:
+    sdk_target = f'{env["platform"]}-{env["arch"]}'
+    if env["platform"] == "windows":
+        sdk_target += "-mingw" if env["use_mingw"] else "-msvc"
+    elif env["platform"] == "web":
+        sdk_target += "-threads" if env["threads"] else "-nothreads"
+    elif env.get("simulator"):
+        sdk_target += "-simulator"
+    env["openssl_dir"] = env.Dir(f"#thirdparty/openssl-build/{sdk_target}").abspath
 
 platform_string = env["platform"]
 if env.get("simulator"):
@@ -1260,6 +1275,11 @@ if env["tests"]:
 SConscript("main/SCsub")
 
 SConscript("platform/" + env["platform"] + "/SCsub")  # Build selected platform.
+
+if env["library_reuse"]:
+    from misc.utility import library_cache
+
+    library_cache.finalize(env)
 
 # Microsoft Visual Studio Project Generation
 if env["vsproj"]:

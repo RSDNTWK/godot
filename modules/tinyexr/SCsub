@@ -10,24 +10,65 @@ env_tinyexr = env_modules.Clone()
 
 thirdparty_obj = []
 
-# Not unbundled for now as they are not commonly available as shared library
+# TinyEXR 3.5 C11 memory I/O. Keep the default Godot zlib/Zstd providers.
 thirdparty_dir = "#thirdparty/tinyexr/"
 thirdparty_sources = [
-    "tinyexr.cc",
+    "src/exr_attr.c",
+    "src/exr_b44.c",
+    "src/exr_codec.c",
+    "src/exr_color.c",
+    "src/exr_color_api.c",
+    "src/exr_context.c",
+    "src/exr_convert.c",
+    "src/exr_convert_api.c",
+    "src/exr_core.c",
+    "src/exr_cpu.c",
+    "src/exr_deep.c",
+    "src/exr_deep_api.c",
+    "src/exr_fpnge.c",
+    "src/exr_half.c",
+    "src/exr_math.c",
+    "src/exr_mip.c",
+    "src/exr_piz.c",
+    "src/exr_pxr24.c",
+    "src/exr_reader.c",
+    "src/exr_reader_api.c",
+    "src/exr_resize.c",
+    "src/exr_resize_api.c",
+    "src/exr_rle.c",
+    "src/exr_simd_neon.c",
+    "src/exr_simd_table.c",
+    "src/exr_simd_x86.c",
+    "src/exr_source.c",
+    "src/exr_source_part.c",
+    "src/exr_thread.c",
+    "src/exr_util_simd_neon.c",
+    "src/exr_util_simd_x86.c",
+    "src/exr_writer.c",
+    "src/exr_writer_api.c",
+    "src/exr_zip.c",
+    "src/exr_zstd.c",
 ]
 thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
-
-env_tinyexr.Prepend(CPPPATH=[thirdparty_dir])
-
-# Enable threaded loading with C++11.
-env_tinyexr.Append(CPPDEFINES=["TINYEXR_USE_THREAD"])
-# miniz is an external dependency, we could add it but we can instead rely
-# on our existing bundled zlib.
-env_tinyexr.Append(CPPDEFINES=[("TINYEXR_USE_MINIZ", 0)])
-
+env_tinyexr.Prepend(CPPPATH=[thirdparty_dir + "include"])
 env_thirdparty = env_tinyexr.Clone()
+env_thirdparty.Prepend(CPPPATH=[thirdparty_dir + "src", thirdparty_dir + "deps/math"])
+if env["builtin_zstd"]:
+    env_thirdparty.Prepend(CPPPATH=["#thirdparty/zstd"])
+if env["builtin_zlib"]:
+    env_thirdparty.Prepend(CPPPATH=["#thirdparty/zlib"])
+env_thirdparty.Append(CPPDEFINES=["EXR_NO_JPH"])
+if env["threads"]:
+    env_thirdparty.Append(CPPDEFINES=["EXR_USE_THREADS"])
+    if not env.msvc:
+        env_thirdparty.Append(CPPDEFINES=["EXR_THREADS_PTHREAD"])
+if env.msvc:
+    # On case-insensitive hosts, 7-Zip's Threads.h shadows the C11 <threads.h>.
+    env_thirdparty.Replace(CPPPATH=[path for path in env_thirdparty["CPPPATH"] if str(path).rstrip("/") != "#thirdparty/lzma2606/C"])
+    env_thirdparty.Append(CFLAGS=["/std:c11"])
 env_thirdparty.disable_warnings()
 env_thirdparty.add_source_files(thirdparty_obj, thirdparty_sources)
+env_thirdparty.add_source_files(thirdparty_obj, "exr_zlib.c")
 env.modules_sources += thirdparty_obj
 
 # Godot source files

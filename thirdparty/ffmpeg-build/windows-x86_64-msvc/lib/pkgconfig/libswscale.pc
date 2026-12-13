@@ -1,0 +1,14 @@
+prefix=C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc
+exec_prefix=${prefix}
+libdir=C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc/lib
+includedir=C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc/include
+
+Name: libswscale
+Description: FFmpeg image rescaling library
+Version: 10.1.102
+Requires: libavutil >= 61.1.102
+Requires.private: 
+Conflicts:
+Libs: -L${libdir}  -lswscale 
+Libs.private: 
+Cflags: -I${includedir}

@@ -33,6 +33,7 @@
 TEST_FORCE_LINK(test_crypto)
 
 #include "core/crypto/crypto.h"
+#include "core/crypto/crypto_core.h"
 
 namespace TestCrypto {
 
@@ -67,6 +68,43 @@ TEST_CASE("[Crypto] PackedByteArray constant time compare") {
 	CHECK(equal);
 	equal = crypto.constant_time_compare(p1, p2);
 	CHECK(!equal);
+}
+
+TEST_CASE("[Crypto] AES-256 CFB matches known ciphertext in place and across partial updates") {
+	// NIST SP 800-38A, F.3.17, first two blocks.
+	const PackedByteArray key = String("603deb1015ca71be2b73aef0857d77811f352c073b6108d72d9810a30914dff4").hex_decode();
+	const PackedByteArray iv = String("000102030405060708090a0b0c0d0e0f").hex_decode();
+	const PackedByteArray plain = String("6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e51").hex_decode();
+	const PackedByteArray encrypted = String("dc7e84bfda79164b7ecd8486985d386039ffed143b28b1c832113c6331e5407b").hex_decode();
+
+	PackedByteArray data = plain;
+	uint8_t *buffer = data.ptrw();
+	REQUIRE(CryptoCore::encrypt_cfb(buffer, buffer, data.size(), key.ptr(), key.size(), iv.ptr()) == OK);
+	CHECK(data == encrypted);
+	REQUIRE(CryptoCore::decrypt_cfb(buffer, buffer, data.size(), key.ptr(), key.size(), iv.ptr()) == OK);
+	CHECK(data == plain);
+
+	using AES = CryptoCore::AESContext;
+	AES ctx;
+	REQUIRE(ctx.setup(AES::Mode::ENCRYPT, AES::Cipher::CFB, key.ptr(), key.size(), iv.ptr(), iv.size()) == OK);
+	REQUIRE(ctx.update(plain.ptr(), 7, buffer, 7) == OK);
+	REQUIRE(ctx.update(plain.ptr() + 7, plain.size() - 7, buffer + 7, data.size() - 7) == OK);
+	REQUIRE(ctx.finish(nullptr, 0) == OK);
+	CHECK(data == encrypted);
+}
+
+TEST_CASE("[Crypto] TLS options keep key exchange groups explicit and resettable") {
+	const PackedStringArray groups = { "X25519MLKEM768", "SecP256r1MLKEM768", "SecP384r1MLKEM1024", "MLKEM512", "MLKEM768", "MLKEM1024" };
+	Ref<TLSOptions> options = TLSOptions::client();
+	CHECK(options->get_post_quantum_groups().is_empty());
+	REQUIRE(options->set_post_quantum_groups(groups) == OK);
+	ERR_PRINT_OFF;
+	CHECK(options->set_post_quantum_groups({ "unknown" }) == ERR_INVALID_PARAMETER);
+	CHECK(TLSOptions::client_unsafe(Ref<X509Certificate>())->set_post_quantum_groups(groups) == ERR_INVALID_PARAMETER);
+	ERR_PRINT_ON;
+	CHECK(options->get_post_quantum_groups() == groups);
+	CHECK(options->set_post_quantum_groups({}) == OK);
+	CHECK(options->get_post_quantum_groups().is_empty());
 }
 
 } // namespace TestCrypto

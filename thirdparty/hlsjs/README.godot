@@ -1,0 +1,8 @@
+Files: hls.min.js
+Upstream: https://github.com/video-dev/hls.js
+Version: v1.7.5 (b6ecd9bc340d1f16d86aa284918e1509f4e69e58)
+Source: official release.zip, dist/hls.min.js
+SHA256: 99a4302fc2142d36c221ab34a88a0804efe1f4670b4420da8e2a712f4f77d85a
+License: Apache-2.0
+Purpose: optional browser HLS playback for the FFmpeg module's media controller.
+No upstream source modifications.

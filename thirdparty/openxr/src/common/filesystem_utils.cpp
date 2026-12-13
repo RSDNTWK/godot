@@ -10,75 +10,26 @@
 
 #include "filesystem_utils.hpp"
 
-#include "platform_utils.hpp"
-
-#include <cstring>
-#include <string>
-
-#if defined DISABLE_STD_FILESYSTEM
-#define USE_EXPERIMENTAL_FS 0
-#define USE_FINAL_FS 0
-
-#else
-#include "stdfs_conditions.h"
-#endif
-
-#if USE_FINAL_FS == 1
+#if !defined(DISABLE_STD_FILESYSTEM)
 #include <filesystem>
-#define FS_PREFIX std::filesystem
-#elif USE_EXPERIMENTAL_FS == 1
-#include <experimental/filesystem>
-#define FS_PREFIX std::experimental::filesystem
-#elif defined(XR_USE_PLATFORM_WIN32)
-// Windows fallback includes
-#include <stdint.h>
-#include <direct.h>
-#else
-// Linux/Apple fallback includes
-#include <sys/stat.h>
-#include <unistd.h>
-#include <limits.h>
-#include <stdlib.h>
-#include <dirent.h>
-#endif
 
-#if defined(XR_USE_PLATFORM_WIN32)
-#define PATH_SEPARATOR ';'
-#define DIRECTORY_SYMBOL '\\'
-#define ALTERNATE_DIRECTORY_SYMBOL '/'
-#else
-#define PATH_SEPARATOR ':'
-#define DIRECTORY_SYMBOL '/'
-#endif
+bool FileSysUtilsIsRegularFile(const std::string& path) { return std::filesystem::is_regular_file(path); }
 
-#if (USE_FINAL_FS == 1) || (USE_EXPERIMENTAL_FS == 1)
-// We can use one of the C++ filesystem packages
-
-bool FileSysUtilsIsRegularFile(const std::string& path) { return FS_PREFIX::is_regular_file(path); }
-
-bool FileSysUtilsIsDirectory(const std::string& path) { return FS_PREFIX::is_directory(path); }
-
-bool FileSysUtilsPathExists(const std::string& path) { return FS_PREFIX::exists(path); }
+bool FileSysUtilsPathExists(const std::string& path) { return std::filesystem::exists(path); }
 
 bool FileSysUtilsIsAbsolutePath(const std::string& path) {
-    FS_PREFIX::path file_path(path);
+    std::filesystem::path file_path(path);
     return file_path.is_absolute();
 }
 
-bool FileSysUtilsGetCurrentPath(std::string& path) {
-    FS_PREFIX::path cur_path = FS_PREFIX::current_path();
-    path = cur_path.string();
-    return true;
-}
-
 bool FileSysUtilsGetParentPath(const std::string& file_path, std::string& parent_path) {
-    FS_PREFIX::path path_var(file_path);
+    std::filesystem::path path_var(file_path);
     parent_path = path_var.parent_path().string();
     return true;
 }
 
 bool FileSysUtilsGetAbsolutePath(const std::string& path, std::string& absolute) {
-    absolute = FS_PREFIX::absolute(path).string();
+    absolute = std::filesystem::absolute(path).string();
     return true;
 }
 
@@ -89,50 +40,47 @@ bool FileSysUtilsGetCanonicalPath(const std::string& path, std::string& canonica
     // registry for indirection instead, and so this function can be a no-op on Windows.
     canonical = path;
 #else
-    canonical = FS_PREFIX::canonical(path).string();
+    canonical = std::filesystem::canonical(path).string();
 #endif
     return true;
 }
 
 bool FileSysUtilsCombinePaths(const std::string& parent, const std::string& child, std::string& combined) {
-    FS_PREFIX::path parent_path(parent);
-    FS_PREFIX::path child_path(child);
-    FS_PREFIX::path full_path = parent_path / child_path;
+    std::filesystem::path parent_path(parent);
+    std::filesystem::path child_path(child);
+    std::filesystem::path full_path = parent_path / child_path;
     combined = full_path.string();
     return true;
 }
 
-bool FileSysUtilsParsePathList(std::string& path_list, std::vector<std::string>& paths) {
-    std::string::size_type start = 0;
-    std::string::size_type location = path_list.find(PATH_SEPARATOR);
-    while (location != std::string::npos) {
-        paths.push_back(path_list.substr(start, location));
-        start = location + 1;
-        location = path_list.find(PATH_SEPARATOR, start);
-    }
-    paths.push_back(path_list.substr(start, location));
-    return true;
-}
-
 bool FileSysUtilsFindFilesInPath(const std::string& path, std::vector<std::string>& files) {
-    for (auto& dir_iter : FS_PREFIX::directory_iterator(path)) {
+    for (auto& dir_iter : std::filesystem::directory_iterator(path)) {
         files.push_back(dir_iter.path().filename().string());
     }
     return true;
 }
+#else
 
-#elif defined(XR_OS_WINDOWS)
+// Keep the OpenXR 1.1.63 platform fallbacks for builds without filesystem exceptions.
+#include "platform_utils.hpp"
 
-// For pre C++17 compiler that doesn't support experimental filesystem
+#if defined(XR_USE_PLATFORM_WIN32)
+#define DIRECTORY_SYMBOL '\\'
+#define ALTERNATE_DIRECTORY_SYMBOL '/'
+#else
+#include <sys/stat.h>
+#include <unistd.h>
+#include <limits.h>
+#include <stdlib.h>
+#include <dirent.h>
+#define DIRECTORY_SYMBOL '/'
+#endif
+
+#if defined(XR_OS_WINDOWS)
 
 bool FileSysUtilsIsRegularFile(const std::string& path) {
     const DWORD attr = GetFileAttributesW(utf8_to_wide(path).c_str());
     return attr != INVALID_FILE_ATTRIBUTES && !(attr & FILE_ATTRIBUTE_DIRECTORY);
-}
-
-bool FileSysUtilsIsDirectory(const std::string& path) {
-    const DWORD attr = GetFileAttributesW(utf8_to_wide(path).c_str());
-    return attr != INVALID_FILE_ATTRIBUTES && (attr & FILE_ATTRIBUTE_DIRECTORY);
 }
 
 bool FileSysUtilsPathExists(const std::string& path) {
@@ -148,15 +96,6 @@ bool FileSysUtilsIsAbsolutePath(const std::string& path) {
     return pathStartsWithDir || pathStartsWithDrive;
 }
 
-bool FileSysUtilsGetCurrentPath(std::string& path) {
-    wchar_t tmp_path[MAX_PATH];
-    if (nullptr != _wgetcwd(tmp_path, MAX_PATH - 1)) {
-        path = wide_to_utf8(tmp_path);
-        return true;
-    }
-    return false;
-}
-
 bool FileSysUtilsGetParentPath(const std::string& file_path, std::string& parent_path) {
     std::string full_path;
     if (FileSysUtilsGetAbsolutePath(file_path, full_path)) {
@@ -169,7 +108,8 @@ bool FileSysUtilsGetParentPath(const std::string& file_path, std::string& parent
 
 bool FileSysUtilsGetAbsolutePath(const std::string& path, std::string& absolute) {
     wchar_t tmp_path[MAX_PATH];
-    if (0 != GetFullPathNameW(utf8_to_wide(path).c_str(), MAX_PATH, tmp_path, NULL)) {
+    const DWORD length = GetFullPathNameW(utf8_to_wide(path).c_str(), MAX_PATH, tmp_path, NULL);
+    if (length != 0 && length < MAX_PATH) {
         absolute = wide_to_utf8(tmp_path);
         return true;
     }
@@ -198,18 +138,6 @@ bool FileSysUtilsCombinePaths(const std::string& parent, const std::string& chil
     return true;
 }
 
-bool FileSysUtilsParsePathList(std::string& path_list, std::vector<std::string>& paths) {
-    std::string::size_type start = 0;
-    std::string::size_type location = path_list.find(PATH_SEPARATOR);
-    while (location != std::string::npos) {
-        paths.push_back(path_list.substr(start, location));
-        start = location + 1;
-        location = path_list.find(PATH_SEPARATOR, start);
-    }
-    paths.push_back(path_list.substr(start, location));
-    return true;
-}
-
 bool FileSysUtilsFindFilesInPath(const std::string& path, std::vector<std::string>& files) {
     std::string searchPath;
     FileSysUtilsCombinePaths(path, "*", searchPath);
@@ -222,6 +150,7 @@ bool FileSysUtilsFindFilesInPath(const std::string& path, std::vector<std::strin
                 files.push_back(wide_to_utf8(file_data.cFileName));
             }
         } while (FindNextFileW(file_handle, &file_data));
+        FindClose(file_handle);
         return true;
     }
     return false;
@@ -233,28 +162,12 @@ bool FileSysUtilsFindFilesInPath(const std::string& path, std::vector<std::strin
 
 bool FileSysUtilsIsRegularFile(const std::string& path) {
     struct stat path_stat;
-    stat(path.c_str(), &path_stat);
-    return S_ISREG(path_stat.st_mode);
-}
-
-bool FileSysUtilsIsDirectory(const std::string& path) {
-    struct stat path_stat;
-    stat(path.c_str(), &path_stat);
-    return S_ISDIR(path_stat.st_mode);
+    return stat(path.c_str(), &path_stat) == 0 && S_ISREG(path_stat.st_mode);
 }
 
 bool FileSysUtilsPathExists(const std::string& path) { return (access(path.c_str(), F_OK) != -1); }
 
-bool FileSysUtilsIsAbsolutePath(const std::string& path) { return (path[0] == DIRECTORY_SYMBOL); }
-
-bool FileSysUtilsGetCurrentPath(std::string& path) {
-    char tmp_path[PATH_MAX];
-    if (nullptr != getcwd(tmp_path, PATH_MAX - 1)) {
-        path = tmp_path;
-        return true;
-    }
-    return false;
-}
+bool FileSysUtilsIsAbsolutePath(const std::string& path) { return !path.empty() && path[0] == DIRECTORY_SYMBOL; }
 
 bool FileSysUtilsGetParentPath(const std::string& file_path, std::string& parent_path) {
     std::string full_path;
@@ -294,18 +207,6 @@ bool FileSysUtilsCombinePaths(const std::string& parent, const std::string& chil
     return true;
 }
 
-bool FileSysUtilsParsePathList(std::string& path_list, std::vector<std::string>& paths) {
-    std::string::size_type start = 0;
-    std::string::size_type location = path_list.find(PATH_SEPARATOR);
-    while (location != std::string::npos) {
-        paths.push_back(path_list.substr(start, location));
-        start = location + 1;
-        location = path_list.find(PATH_SEPARATOR, start);
-    }
-    paths.push_back(path_list.substr(start, location));
-    return true;
-}
-
 bool FileSysUtilsFindFilesInPath(const std::string& path, std::vector<std::string>& files) {
     DIR* dir = opendir(path.c_str());
     if (dir == nullptr) {
@@ -320,3 +221,5 @@ bool FileSysUtilsFindFilesInPath(const std::string& path, std::vector<std::strin
 }
 
 #endif
+
+#endif  // DISABLE_STD_FILESYSTEM

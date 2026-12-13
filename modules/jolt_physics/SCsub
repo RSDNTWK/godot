@@ -148,7 +148,7 @@ thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 env_jolt.Prepend(CPPPATH=[thirdparty_dir])
 
 if env.dev_build:
-    env_jolt.Append(CPPDEFINES=["JPH_ENABLE_ASSERTS"])
+    env_jolt.Append(CPPDEFINES=["JPH_DEBUG", "JPH_ENABLE_ASSERTS"])
 
 if env.editor_build:
     env_jolt.Append(CPPDEFINES=["JPH_DEBUG_RENDERER"])

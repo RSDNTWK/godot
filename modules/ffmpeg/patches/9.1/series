@@ -1,0 +1,7 @@
+hls-custom-https-io.patch
+hls-declared-epochs.patch
+../vdpau-optional-runtime.patch
+../arm32-ndk-neon-syntax.patch
+../arm32-unscaled-conversion-safety.patch
+../arm32-rgb-unaligned-input.patch
+arm32-unscaled-filter-selection.patch

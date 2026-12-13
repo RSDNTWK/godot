@@ -30,7 +30,7 @@
 #define PACKAGE_NAME  "libjpeg-turbo"
 
 /* Version number of package */
-#define VERSION  "3.1.3"
+#define VERSION  "3.2.1"
 
 /* The size of `size_t', as computed by sizeof. */
 #if defined(__SIZEOF_SIZE_T__)
@@ -100,4 +100,9 @@
 // Could be enabled if it's confirmed to be worth the effort.
 //#define WITH_SIMD 1
 
+#define SIMD_ARCHITECTURE  NONE
+/* #undef WITH_SIMDE */
+
 #endif
+
+/* #undef WITH_PROFILE */

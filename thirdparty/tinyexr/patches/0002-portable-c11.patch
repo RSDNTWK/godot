@@ -1,0 +1,55 @@
+diff --git a/thirdparty/tinyexr/src/exr_thread.c b/thirdparty/tinyexr/src/exr_thread.c
+--- a/thirdparty/tinyexr/src/exr_thread.c
++++ b/thirdparty/tinyexr/src/exr_thread.c
+@@ -20,10 +20,16 @@
+ 
+ /* Process-global worker count (always present; >1 only matters with threads). */
+ /* Safe C rejects mutable globals; _Atomic makes the setter/getter race-free. */
++#ifdef _MSC_VER
++static exr_atomic_long g_num_threads = 1;
++void exr_set_num_threads(int n) { _InterlockedExchange(&g_num_threads, (n < 1) ? 1 : n); }
++int exr_get_num_threads(void) { return _InterlockedCompareExchange(&g_num_threads, 0, 0); }
++#else
+ static _Atomic int g_num_threads = 1;
+ 
+ void exr_set_num_threads(int n) { g_num_threads = (n < 1) ? 1 : n; }
+ int exr_get_num_threads(void) { return g_num_threads; }
++#endif
+ 
+ #if defined(EXR_USE_THREADS) && defined(__APPLE__)
+ 
+diff --git a/thirdparty/tinyexr/src/safec.h b/thirdparty/tinyexr/src/safec.h
+--- a/thirdparty/tinyexr/src/safec.h
++++ b/thirdparty/tinyexr/src/safec.h
+@@ -228,7 +228,7 @@
+    held to its signature); a function whose body would pass them is rejected,
+    so the lines that need it go in an `__unsafe { }` block instead. Elsewhere
+    it expands to nothing, and `__unsafe { ... }` is an ordinary block. */
+-#if defined(__has_c_attribute) && !defined(__SAFEC_EDITOR)
++#if defined(__clang__) && defined(__has_c_attribute) && !defined(__SAFEC_EDITOR)
+ #if __has_c_attribute(clang::suppress)
+ #define __unsafe [[clang::suppress("safe-c")]]
+ #endif
+@@ -329,8 +329,22 @@
+ #define _Private
+ #define _Until_next_call
+ #define _Send
++#if defined(_MSC_VER)
++/* MSVC C has no GNU statement expressions. All _Take operands here are
++ * object pointers, with the same representation as void * on Windows. */
++#include <string.h>
++static inline void *exr_take_pointer(void *slot) {
++    void *value;
++    void *empty = NULL;
++    memcpy(&value, slot, sizeof(value));
++    memcpy(slot, &empty, sizeof(empty));
++    return value;
++}
++#define _Take(lv) exr_take_pointer(&(lv))
++#else
+ /* Evaluates lv twice; fine for the plain lvalues take is used on. */
+ #define _Take(lv) ({ __typeof__(lv) __safec_t = (lv); (lv) = 0; __safec_t; })
++#endif
+ #endif
+ 
+ #if !(defined(__clang__) && !defined(__SAFEC_EDITOR))

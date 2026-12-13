@@ -110,15 +110,12 @@ int JoltJobSystem::GetMaxConcurrency() const {
 	return thread_count;
 }
 
-JPH::JobHandle JoltJobSystem::CreateJob(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::uint32 p_dependency_count) {
-	Job *job = nullptr;
-
+JoltJobSystem::Job *JoltJobSystem::_allocate_job(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::uint32 p_dependency_count) {
 	while (true) {
 		JPH::uint32 job_index = jobs.ConstructObject(p_name, p_color, this, p_job_function, p_dependency_count);
 
 		if (job_index != JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex) {
-			job = &jobs.Get(job_index);
-			break;
+			return &jobs.Get(job_index);
 		}
 
 		WARN_PRINT_ONCE("Jolt Physics job system exceeded the maximum number of jobs. This should not happen. Please report this. Waiting for jobs to become available...");
@@ -127,15 +124,26 @@ JPH::JobHandle JoltJobSystem::CreateJob(const char *p_name, JPH::ColorArg p_colo
 
 		_reclaim_jobs();
 	}
+}
 
-	// This will increment the job's reference count, so must happen before we queue the job
-	JPH::JobHandle job_handle(job);
-
-	if (p_dependency_count == 0) {
-		QueueJob(job);
-	}
+JPH::JobHandle JoltJobSystem::CreateJob(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::uint32 p_dependency_count) {
+	JPH::JobHandle job_handle;
+	CreateJobs(p_name, p_color, p_job_function, &job_handle, 1, p_dependency_count);
 
 	return job_handle;
+}
+
+void JoltJobSystem::CreateJobs(const char *p_name, JPH::ColorArg p_color, const JPH::JobSystem::JobFunction &p_job_function, JPH::JobHandle *r_jobs, JPH::uint32 p_job_count, JPH::uint32 p_dependency_count) {
+	// A worker may run immediately. Retain the entire batch before queuing its first job.
+	for (JPH::uint32 i = 0; i < p_job_count; ++i) {
+		r_jobs[i] = JPH::JobHandle(_allocate_job(p_name, p_color, p_job_function, p_dependency_count));
+	}
+
+	if (p_dependency_count == 0) {
+		for (JPH::uint32 i = 0; i < p_job_count; ++i) {
+			QueueJob(r_jobs[i].GetPtr());
+		}
+	}
 }
 
 void JoltJobSystem::QueueJob(JPH::JobSystem::Job *p_job) {

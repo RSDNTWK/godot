@@ -63,6 +63,7 @@ task zipGradleBuild(type: Zip) {
     }
     from(fileTree(dir: 'app', excludes: [
         'dataLib/src/main/assets/**',
+        'libs/dev/**',
         'libs/exportedProjectAAR/**',
         'src/androidTestInstrumented/**',
         'src/instrumented/**',

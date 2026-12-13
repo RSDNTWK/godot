@@ -1,0 +1,170 @@
+diff --git a/thirdparty/vhacd/v4/VHACD.h b/thirdparty/vhacd/v4/VHACD.h
+index 6c8b8691e1..9ba0fc0654 100644
+--- a/thirdparty/vhacd/v4/VHACD.h
++++ b/thirdparty/vhacd/v4/VHACD.h
+@@ -13,8 +13,8 @@
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+  */
+ #pragma once
+-#ifndef VHACD_H
+-#    define VHACD_H
++#ifndef VHACD4_H
++#    define VHACD4_H
+ 
+ // Please view this slide deck which describes usage and how the algorithm works.
+ // https://docs.google.com/presentation/d/1OZ4mtZYrGEC8qffqb8F7Le2xzufiqvaPpRbLHKKgTIM/edit?usp=sharing
+@@ -28,8 +28,8 @@
+ // link errors due to a duplicate implementation. This is the same pattern used by
+ // ImGui and StbLib and other popular open source libraries.
+ 
+-#    define VHACD_VERSION_MAJOR 4
+-#    define VHACD_VERSION_MINOR 1
++#    define VHACD4_VERSION_MAJOR 4
++#    define VHACD4_VERSION_MINOR 1
+ 
+ // Changes for version 4.1
+ //
+@@ -119,7 +119,8 @@
+ #include <cmath>
+ #include <algorithm>
+ 
+-namespace VHACD {
++namespace VHACD4 {
++namespace VHACD = VHACD4;
+ 
+ struct Vertex
+ {
+@@ -880,13 +881,13 @@ protected:
+     inline Vector3<T>::operator VHACD::Vertex() const
+     {
+         static_assert(std::is_same<T, double>::value, "Vector3 to Vertex conversion only enable for double");
+-        return ::VHACD::Vertex( GetX(), GetY(), GetZ());
++        return ::VHACD4::Vertex( GetX(), GetY(), GetZ());
+     }
+ 
+ IVHACD* CreateVHACD();      // Create a synchronous (blocking) implementation of V-HACD
+ IVHACD* CreateVHACD_ASYNC();    // Create an asynchronous (non-blocking) implementation of V-HACD
+ 
+-} // namespace VHACD
++} // namespace VHACD4
+ 
+ #if ENABLE_VHACD_IMPLEMENTATION
+ #include <assert.h>
+@@ -899,15 +900,17 @@ IVHACD* CreateVHACD_ASYNC();    // Create an asynchronous (non-blocking) impleme
+ #include <array>
+ #include <atomic>
+ #include <chrono>
+-#include <condition_variable>
+ #include <deque>
+-#include <future>
+ #include <iostream>
+ #include <list>
+ #include <memory>
+-#include <mutex>
+ #include <queue>
++#if !VHACD_DISABLE_THREADING
++#include <condition_variable>
++#include <future>
++#include <mutex>
+ #include <thread>
++#endif
+ #include <unordered_map>
+ #include <unordered_set>
+ #include <utility>
+@@ -930,7 +933,7 @@ IVHACD* CreateVHACD_ASYNC();    // Create an asynchronous (non-blocking) impleme
+ #endif // __GNUC__
+ 
+ // Scoped Timer
+-namespace VHACD {
++namespace VHACD4 {
+ 
+ class Timer
+ {
+@@ -2176,7 +2179,7 @@ class ConvexHull
+ 
+ public:
+     ConvexHull(const ConvexHull& source);
+-    ConvexHull(const std::vector<::VHACD::Vertex>& vertexCloud,
++    ConvexHull(const std::vector<::VHACD4::Vertex>& vertexCloud,
+                double distTol,
+                int maxVertexCount = 0x7fffffff);
+     ~ConvexHull() = default;
+@@ -2186,7 +2189,7 @@ public:
+     const std::list<ConvexHullFace>& GetList() const { return m_list; }
+ 
+ private:
+-    void BuildHull(const std::vector<::VHACD::Vertex>& vertexCloud,
++    void BuildHull(const std::vector<::VHACD4::Vertex>& vertexCloud,
+                    double distTol,
+                    int maxVertexCount);
+ 
+@@ -2319,7 +2322,7 @@ ConvexHull::ndNormalMap::ndNormalMap()
+     TessellateTriangle(subdivisions, p4, p1, p3, count);
+ }
+ 
+-ConvexHull::ConvexHull(const std::vector<::VHACD::Vertex>& vertexCloud,
++ConvexHull::ConvexHull(const std::vector<::VHACD4::Vertex>& vertexCloud,
+                        double distTol,
+                        int maxVertexCount)
+ {
+@@ -2336,7 +2339,7 @@ const std::vector<VHACD::Vect3>& ConvexHull::GetVertexPool() const
+     return m_points;
+ }
+ 
+-void ConvexHull::BuildHull(const std::vector<::VHACD::Vertex>& vertexCloud,
++void ConvexHull::BuildHull(const std::vector<::VHACD4::Vertex>& vertexCloud,
+                            double distTol,
+                            int maxVertexCount)
+ {
+@@ -6737,7 +6740,9 @@ public:
+     IVHACD::ConvexHull* m_hullA{ nullptr };
+     IVHACD::ConvexHull* m_hullB{ nullptr };
+     double              m_concavity{ 0 }; // concavity of the two combined
++#if !VHACD_DISABLE_THREADING
+     std::future<void>   m_future;
++#endif
+ };
+ 
+ class HullPair
+@@ -7360,8 +7365,10 @@ void VHACDImpl::PerformConvexDecomposition()
+             // For each hull we want to split, we either
+             // immediately perform the plane split or we post it as
+             // a job to be performed in a background thread
++#if !VHACD_DISABLE_THREADING
+             std::vector<std::future<void>> futures(oldList.size());
+             uint32_t futureCount = 0;
++#endif
+             for (auto& i : oldList)
+             {
+                 if ( i->IsComplete() || count > MaxConvexHullFragments )
+@@ -7385,6 +7392,7 @@ void VHACDImpl::PerformConvexDecomposition()
+                     }
+                 }
+             }
++#if !VHACD_DISABLE_THREADING
+             // Wait for any outstanding jobs to complete in the background threads
+             if ( futureCount )
+             {
+@@ -7393,6 +7401,7 @@ void VHACDImpl::PerformConvexDecomposition()
+                     futures[i].get();
+                 }
+             }
++#endif
+             // Now, we rebuild the pending convex hulls list by
+             // adding the two children to the output list if
+             // we need to recurse them further
+@@ -8352,7 +8361,7 @@ IVHACD* CreateVHACD_ASYNC()
+ }
+ #endif
+ 
+-} // namespace VHACD
++} // namespace VHACD4
+ 
+ #ifdef _MSC_VER
+ #pragma warning(pop)
+@@ -8364,4 +8373,4 @@ IVHACD* CreateVHACD_ASYNC()
+ 
+ #endif // ENABLE_VHACD_IMPLEMENTATION
+ 
+-#endif // VHACD_H
++#endif // VHACD4_H

@@ -579,6 +579,10 @@ bool EditorFileSystem::_is_test_for_reimport_needed(const String &p_path, uint64
 	return false;
 }
 
+static bool _should_retry_invalid_import(const String &p_path) {
+	return p_path.get_extension().nocasecmp_to("webp") == 0;
+}
+
 bool EditorFileSystem::_test_for_reimport(const String &p_path, const String &p_expected_import_md5) {
 	if (p_expected_import_md5.is_empty()) {
 		// Marked as reimportation needed.
@@ -615,6 +619,7 @@ bool EditorFileSystem::_test_for_reimport(const String &p_path, const String &p_
 	String dest_md5 = "";
 	int version = 0;
 	bool found_uid = false;
+	bool import_marked_invalid = false;
 	Variant meta;
 
 	while (true) {
@@ -633,8 +638,8 @@ bool EditorFileSystem::_test_for_reimport(const String &p_path, const String &p_
 
 		if (!assign.is_empty()) {
 			if (assign == "valid" && value.operator bool() == false) {
-				// Invalid import (failed previous import), skip and let user attempt manual reimport to avoid reimport loop.
-				return false;
+				import_marked_invalid = true;
+				continue;
 			}
 			if (assign.begins_with("path")) {
 				to_check.push_back(value);
@@ -678,6 +683,14 @@ bool EditorFileSystem::_test_for_reimport(const String &p_path, const String &p_
 	}
 
 	Ref<ResourceImporter> importer = ResourceFormatImporter::get_singleton()->get_importer_by_name(importer_name);
+	Ref<ResourceImporter> preferred_importer;
+	if (!importer_name.is_empty()) {
+		preferred_importer = ResourceFormatImporter::get_singleton()->get_importer_by_file(p_path);
+	}
+
+	if (preferred_importer.is_valid() && preferred_importer->get_importer_name() != importer_name) {
+		return true; // Importer selection changed, reimport.
+	}
 
 	if (importer.is_null()) {
 		return true; // The importer has possibly changed, try to reimport.
@@ -685,6 +698,10 @@ bool EditorFileSystem::_test_for_reimport(const String &p_path, const String &p_
 
 	if (importer->get_format_version() > version) {
 		return true; // Version changed, reimport.
+	}
+
+	if (import_marked_invalid) {
+		return false; // Keep invalid imports idle unless importer selection changed or importer version advanced above.
 	}
 
 	if (!importer->are_import_settings_valid(p_path, meta)) {
@@ -1283,6 +1300,7 @@ void EditorFileSystem::_process_file_system(const ScannedDirectory *p_scan_dir, 
 				// If something is different, we will queue a test for reimportation that will check
 				// the md5 of all files and import settings and, if necessary, execute a reimportation.
 				if (_is_test_for_reimport_needed(path, fc->modification_time, mt, fc->import_modification_time, import_mt, fi->import_dest_paths) ||
+						(!fc->import_valid && _should_retry_invalid_import(path)) ||
 						(revalidate_import_files && !ResourceFormatImporter::get_singleton()->are_import_settings_valid(path))) {
 					ItemAction ia;
 					ia.action = ItemAction::ACTION_FILE_TEST_REIMPORT;
@@ -2305,7 +2323,8 @@ void EditorFileSystem::_process_update_pending() {
 	_update_script_classes();
 	// Parse documentation second, as it requires the class names to be loaded
 	// because _update_script_documentation loads the scripts completely.
-	if (!EditorNode::is_cmdline_mode()) {
+	// Pending script updates can be flushed after the editor node has been destroyed.
+	if (EditorNode::get_singleton() && !EditorNode::is_cmdline_mode()) {
 		_update_script_documentation();
 		_update_pending_scene_groups();
 	}
@@ -2884,6 +2903,14 @@ Error EditorFileSystem::_reimport_file(const String &p_file, const HashMap<Strin
 	}
 	Ref<ResourceImporter> importer;
 	bool load_default = false;
+	if (p_custom_importer.is_empty()) {
+		Ref<ResourceImporter> preferred_importer = ResourceFormatImporter::get_singleton()->get_importer_by_file(p_file);
+		if (preferred_importer.is_valid() && preferred_importer->get_importer_name() != importer_name) {
+			print_verbose(vformat("EditorFileSystem: Updating importer for '%s' from '%s' to '%s'.", p_file, importer_name, preferred_importer->get_importer_name()));
+			importer_name = preferred_importer->get_importer_name();
+			load_default = true;
+		}
+	}
 	//find the importer
 	if (!importer_name.is_empty()) {
 		importer = ResourceFormatImporter::get_singleton()->get_importer_by_name(importer_name);

@@ -93,7 +93,19 @@ Ref<TLSOptions> TLSOptions::server(Ref<CryptoKey> p_own_key, Ref<X509Certificate
 	return opts;
 }
 
+Error TLSOptions::set_post_quantum_groups(const PackedStringArray &p_groups) {
+	ERR_FAIL_COND_V(is_unsafe_client() && !p_groups.is_empty(), ERR_INVALID_PARAMETER);
+	for (const String &group : p_groups) {
+		ERR_FAIL_COND_V(group != "X25519MLKEM768" && group != "SecP256r1MLKEM768" && group != "SecP384r1MLKEM1024" &&
+						group != "MLKEM512" && group != "MLKEM768" && group != "MLKEM1024", ERR_INVALID_PARAMETER);
+	}
+	post_quantum_groups = p_groups;
+	return OK;
+}
+
 void TLSOptions::_bind_methods() {
+	ClassDB::bind_method(D_METHOD("set_post_quantum_groups", "groups"), &TLSOptions::set_post_quantum_groups);
+	ClassDB::bind_method(D_METHOD("get_post_quantum_groups"), &TLSOptions::get_post_quantum_groups);
 	ClassDB::bind_static_method("TLSOptions", D_METHOD("client", "trusted_chain", "common_name_override"), &TLSOptions::client, DEFVAL(Ref<X509Certificate>()), DEFVAL(String()));
 	ClassDB::bind_static_method("TLSOptions", D_METHOD("client_unsafe", "trusted_chain"), &TLSOptions::client_unsafe, DEFVAL(Ref<X509Certificate>()));
 	ClassDB::bind_static_method("TLSOptions", D_METHOD("server", "key", "certificate"), &TLSOptions::server);

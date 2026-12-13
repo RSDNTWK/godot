@@ -1345,6 +1345,7 @@ void ClassDB::add_property(const StringName &p_class, const PropertyInfo &p_pinf
 }
 
 void ClassDB::set_property_default_value(const StringName &p_class, const StringName &p_name, const Variant &p_default) {
+	Locker::Lock lock(Locker::STATE_WRITE);
 	if (!default_values.has(p_class)) {
 		default_values[p_class] = HashMap<StringName, Variant>();
 	}
@@ -2032,8 +2033,11 @@ void ClassDB::unregister_extension_class(const StringName &p_class) {
 	gdtype_leaked_autorelease_pool.push_back(c->gdtype);
 
 	classes.erase(p_class);
-	default_values_cached.erase(p_class);
-	default_values.erase(p_class);
+	{
+		Locker::Lock lock(Locker::STATE_WRITE);
+		default_values_cached.erase(p_class);
+		default_values.erase(p_class);
+	}
 #ifdef TOOLS_ENABLED
 	placeholder_extensions.erase(p_class);
 #endif
@@ -2068,6 +2072,7 @@ Object *ClassDB::_instantiate_allow_unexposed(const StringName &p_class) {
 }
 
 void ClassDB::cleanup_defaults() {
+	Locker::Lock lock(Locker::STATE_WRITE);
 	default_values.clear();
 	default_values_cached.clear();
 }

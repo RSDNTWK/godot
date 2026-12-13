@@ -320,7 +320,7 @@ def configure(env: "SConsEnvironment"):
     if not env["builtin_libjpeg_turbo"]:
         env.ParseConfig("pkg-config libturbojpeg --cflags --libs")
 
-    if not env["builtin_mbedtls"]:
+    if env["tls_backend"] == "mbedtls" and env["module_mbedtls_enabled"] and not env["builtin_mbedtls"]:
         env.ParseConfig("pkg-config mbedtls mbedcrypto mbedx509 --cflags --libs")
 
     if not env["builtin_wslay"]:

@@ -15,8 +15,14 @@ thirdparty_obj = []
 thirdparty_dir = "#thirdparty/manifold/"
 thirdparty_sources = [
     "src/boolean_result.cpp",
+    "src/boolean2.cpp",
+    "src/boolean2_diagnostics.cpp",
+    "src/boolean2_offset.cpp",
+    "src/boolean2_predicates.cpp",
+    "src/boolean2_sweep.cpp",
     "src/boolean3.cpp",
     "src/constructors.cpp",
+    "src/cross_section.cpp",
     "src/csg_tree.cpp",
     "src/edge_op.cpp",
     "src/execution_impl.cpp",

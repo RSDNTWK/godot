@@ -30,6 +30,7 @@
 
 #include "editor_export_platform.h"
 #include "editor_export_platform.compat.inc"
+#include "pck_compression_cache.h"
 
 #include "core/config/project_settings.h"
 #include "core/crypto/crypto_core.h"
@@ -40,6 +41,7 @@
 #include "core/io/file_access_pack.h" // PACK_HEADER_MAGIC, PACK_FORMAT_VERSION
 #include "core/io/image.h"
 #include "core/io/image_loader.h"
+#include "core/io/pck_lzma.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/io/resource_uid.h"
@@ -95,6 +97,102 @@ static int _get_pad(int p_alignment, int p_n) {
 }
 
 static constexpr int PCK_PADDING = 16;
+
+static bool _is_large_imported_payload(const String &p_path, uint64_t p_size) {
+	return p_size >= (8ULL * 1024 * 1024) && p_path.begins_with("res://.godot/imported/");
+}
+
+static int _get_lzma2_dictionary_cap_for_payload(const String &p_path, uint64_t p_size, int p_current_dict_mb) {
+	if (p_path.begins_with("res://.godot/imported/") && p_path.ends_with(".res") && p_path.contains(".webp-") && p_size >= (64ULL * 1024 * 1024)) {
+		return MIN(p_current_dict_mb, 128);
+	}
+
+	return p_current_dict_mb;
+}
+
+static Variant _preset_get_or_default_compat(const Ref<EditorExportPreset> &p_preset, const StringName &p_key, const StringName &p_legacy_key, const Variant &p_default_value) {
+	if (p_preset->has(p_key)) {
+		return p_preset->get(p_key);
+	}
+	if (p_preset->has(p_legacy_key)) {
+		return p_preset->get(p_legacy_key);
+	}
+	return p_default_value;
+}
+
+static String _preset_get_pck_7zip_compression_type(const EditorExportPreset *p_preset) {
+	if (p_preset == nullptr) {
+		return "7zip";
+	}
+
+	if (p_preset->has("binary_format/compression_type")) {
+		return String(p_preset->get("binary_format/compression_type")).to_lower();
+	}
+
+	if (p_preset->has("pck_7zip/compression_type")) {
+		return String(p_preset->get("pck_7zip/compression_type")).to_lower();
+	}
+
+	if (p_preset->has("pck_7zip/archive_format")) {
+		const String legacy_archive_format = String(p_preset->get("pck_7zip/archive_format")).to_lower();
+		return (legacy_archive_format == "7z") ? "7zip" : "zstd";
+	}
+
+	return "7zip";
+}
+
+void EditorExportPlatform::add_pck_7zip_export_options(List<ExportOption> *r_options) const {
+	r_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "binary_format/compression_enabled"), true, true));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "binary_format/compression_type", PROPERTY_HINT_ENUM, "zstd,7zip"), "7zip", true));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "binary_format/compression_level", PROPERTY_HINT_ENUM, "0 - Store:0,1 - Fastest:1,3 - Fast:3,5 - Normal:5,7 - Maximum:7,9 - Ultra:9"), 9));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "binary_format/compression_method", PROPERTY_HINT_ENUM, "LZMA2"), "LZMA2"));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "binary_format/dictionary_size_mb", PROPERTY_HINT_ENUM, "64:64,128:128,256:256"), 256));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "binary_format/word_size", PROPERTY_HINT_ENUM, "32:32,64:64"), 64));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "binary_format/solid_block_size", PROPERTY_HINT_ENUM, "Non-solid,1GB,2GB,4GB,16GB"), "16GB"));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "binary_format/threads", PROPERTY_HINT_RANGE, "1,1024,1"), 16));
+	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "binary_format/memory_usage_percent", PROPERTY_HINT_RANGE, "10,90,1"), 80));
+}
+
+bool EditorExportPlatform::get_pck_7zip_export_option_visibility(const EditorExportPreset *p_preset, const String &p_option) const {
+	if (p_preset == nullptr) {
+		return true;
+	}
+	if (!p_option.begins_with("binary_format/") && !p_option.begins_with("pck_7zip/")) {
+		return true;
+	}
+
+	const bool is_toggle = p_option == "binary_format/compression_enabled" || p_option == "pck_7zip/enabled";
+	const bool is_type = p_option == "binary_format/compression_type" || p_option == "pck_7zip/compression_type" || p_option == "pck_7zip/archive_format";
+	const bool is_lzma2_tuning = p_option == "binary_format/compression_level" ||
+			p_option == "binary_format/compression_method" ||
+			p_option == "binary_format/dictionary_size_mb" ||
+			p_option == "binary_format/word_size" ||
+			p_option == "binary_format/solid_block_size" ||
+			p_option == "binary_format/threads" ||
+			p_option == "binary_format/memory_usage_percent" ||
+			p_option == "pck_7zip/compression_level" ||
+			p_option == "pck_7zip/compression_method" ||
+			p_option == "pck_7zip/dictionary_size_mb" ||
+			p_option == "pck_7zip/word_size" ||
+			p_option == "pck_7zip/solid_block_size" ||
+			p_option == "pck_7zip/threads" ||
+			p_option == "pck_7zip/memory_usage_percent";
+
+	if (!is_toggle && !is_type && !is_lzma2_tuning) {
+		return true;
+	}
+
+	const bool compression_enabled = p_preset->has("binary_format/compression_enabled") ? bool(p_preset->get("binary_format/compression_enabled")) : (p_preset->has("pck_7zip/enabled") ? bool(p_preset->get("pck_7zip/enabled")) : true);
+	if (!compression_enabled) {
+		return is_toggle;
+	}
+
+	if (is_lzma2_tuning) {
+		return _preset_get_pck_7zip_compression_type(p_preset) == "7zip";
+	}
+
+	return true;
+}
 
 Ref<Image> EditorExportPlatform::_load_icon_or_splash_image(const String &p_path, Error *r_error) const {
 	Ref<Image> image;
@@ -422,7 +520,7 @@ Error EditorExportPlatform::_encrypt_and_store_data(Ref<FileAccess> p_fd, const 
 	}
 
 	// Store file content.
-	ftmp->store_buffer(p_data.ptr(), p_data.size());
+	ERR_FAIL_COND_V(!ftmp->store_buffer(p_data), ERR_FILE_CANT_WRITE);
 
 	if (fae.is_valid()) {
 		ftmp.unref();
@@ -431,10 +529,119 @@ Error EditorExportPlatform::_encrypt_and_store_data(Ref<FileAccess> p_fd, const 
 	return OK;
 }
 
+// Normal and sparse packs share the same compression, encryption and metadata rules.
+Error EditorExportPlatform::_store_pack_entry(const Ref<FileAccess> &p_fd, const Ref<EditorExportPreset> &p_preset, PackData &p_pack_data, const String &p_path, const Vector<uint8_t> &p_data, SavedData &r_entry) {
+	ERR_FAIL_COND_V(p_fd.is_null(), ERR_FILE_CANT_OPEN);
+	r_entry.path_utf8 = p_path.trim_prefix("res://").utf8();
+	r_entry.ofs = p_pack_data.use_sparse_pck ? 0 : p_fd->get_position();
+	r_entry.size = p_data.size();
+
+	const bool pck_7zip_enabled = bool(_preset_get_or_default_compat(p_preset, "binary_format/compression_enabled", "pck_7zip/enabled", true));
+	const String pck_7zip_compression_type = _preset_get_pck_7zip_compression_type(p_preset.ptr());
+	const String pck_7zip_method = String(_preset_get_or_default_compat(p_preset, "binary_format/compression_method", "pck_7zip/compression_method", "LZMA2")).to_upper();
+	const int logical_threads = MAX(1, OS::get_singleton()->get_processor_count());
+	const int pck_7zip_threads_raw = int(_preset_get_or_default_compat(p_preset, "binary_format/threads", "pck_7zip/threads", 16));
+	const int pck_7zip_dict_mb_raw = int(_preset_get_or_default_compat(p_preset, "binary_format/dictionary_size_mb", "pck_7zip/dictionary_size_mb", 256));
+	const int pck_7zip_memory_raw = int(_preset_get_or_default_compat(p_preset, "binary_format/memory_usage_percent", "pck_7zip/memory_usage_percent", 80));
+	int pck_7zip_threads = CLAMP(pck_7zip_threads_raw, 1, logical_threads);
+	int pck_7zip_dict_mb = CLAMP(pck_7zip_dict_mb_raw, 64, 1536);
+	int pck_7zip_memory = CLAMP(pck_7zip_memory_raw, 10, 90);
+	int pck_7zip_level = CLAMP(int(_preset_get_or_default_compat(p_preset, "binary_format/compression_level", "pck_7zip/compression_level", 9)), 0, 9);
+	int pck_7zip_word_size = CLAMP(int(_preset_get_or_default_compat(p_preset, "binary_format/word_size", "pck_7zip/word_size", 64)), 5, 273);
+	const String pck_7zip_solid = String(_preset_get_or_default_compat(p_preset, "binary_format/solid_block_size", "pck_7zip/solid_block_size", "16GB"));
+	const bool pck_7zip_type_supported = pck_7zip_compression_type == "zstd" || pck_7zip_compression_type == "7zip";
+	const bool pck_7zip_use_lzma2 = pck_7zip_enabled && pck_7zip_level > 0 && pck_7zip_compression_type == "7zip" && pck_7zip_method == "LZMA2";
+	const bool large_imported_payload = _is_large_imported_payload(p_path, p_data.size());
+	const bool skip_lzma2_payload = p_data.size() > INT32_MAX;
+	const int effective_dict_mb = _get_lzma2_dictionary_cap_for_payload(p_path, p_data.size(), pck_7zip_dict_mb);
+
+	if (!pck_7zip_type_supported || (pck_7zip_compression_type == "7zip" && pck_7zip_method != "LZMA2")) {
+		if (!p_pack_data.warned_pck_7zip_format) {
+			WARN_PRINT(vformat("Unsupported binary_format/compression_type or binary_format/compression_method. Falling back to raw payload for \"%s\".", p_path));
+			p_pack_data.warned_pck_7zip_format = true;
+		}
+	}
+	if (pck_7zip_threads != pck_7zip_threads_raw && !p_pack_data.warned_pck_7zip_threads) {
+		WARN_PRINT(vformat("Clamped binary_format/threads from %d to %d.", pck_7zip_threads_raw, pck_7zip_threads));
+		p_pack_data.warned_pck_7zip_threads = true;
+	}
+	if (pck_7zip_dict_mb != pck_7zip_dict_mb_raw && !p_pack_data.warned_pck_7zip_dict) {
+		WARN_PRINT(vformat("Clamped binary_format/dictionary_size_mb from %d to %d.", pck_7zip_dict_mb_raw, pck_7zip_dict_mb));
+		p_pack_data.warned_pck_7zip_dict = true;
+	}
+	if (pck_7zip_memory != pck_7zip_memory_raw && !p_pack_data.warned_pck_7zip_memory) {
+		WARN_PRINT(vformat("Clamped binary_format/memory_usage_percent from %d to %d.", pck_7zip_memory_raw, pck_7zip_memory));
+		p_pack_data.warned_pck_7zip_memory = true;
+	}
+	if (pck_7zip_solid.to_lower() != "non-solid" && pck_7zip_solid != "1GB" && pck_7zip_solid != "2GB" && pck_7zip_solid != "4GB" && pck_7zip_solid != "16GB" && !p_pack_data.warned_pck_7zip_solid) {
+		WARN_PRINT(vformat("Unsupported binary_format/solid_block_size value \"%s\". Using per-file blocks.", pck_7zip_solid));
+		p_pack_data.warned_pck_7zip_solid = true;
+	}
+
+	Vector<uint8_t> compressed_data;
+	const Vector<uint8_t> *stored_data = &p_data;
+	r_entry.lzma2 = false;
+	if (large_imported_payload) {
+		print_verbose(vformat("PCK payload profile: %s original=%d ext=%s imported=yes skip=%s dict_cap=%dMB", p_path, p_data.size(), p_path.get_extension(), skip_lzma2_payload ? "yes" : "no", effective_dict_mb));
+	}
+	if (pck_7zip_use_lzma2 && !p_data.is_empty() && !skip_lzma2_payload) {
+		PCKLzmaOptions lzma_options;
+		lzma_options.compression_level = pck_7zip_level;
+		lzma_options.dictionary_size_mb = effective_dict_mb;
+		lzma_options.word_size = pck_7zip_word_size;
+		lzma_options.threads = pck_7zip_threads;
+		lzma_options.memory_usage_percent = pck_7zip_memory;
+		const uint64_t prepare_start_usec = OS::get_singleton()->get_ticks_usec();
+		String cache_key;
+		PCKCompressionCache::Result cached = PCKCompressionCache::MISS;
+		// Cache substantial entries; tiny files cost less to encode than to maintain on disk.
+		if (p_data.size() >= 1024 * 1024) {
+			if (!p_pack_data.cache_initialized) {
+				p_pack_data.compression_cache = PCKCompressionCache(ProjectSettings::get_singleton()->get_project_data_path().path_join("exported/pck_compression_cache"));
+				p_pack_data.cache_initialized = true;
+			}
+			if (p_pack_data.compression_cache.is_available()) {
+				cache_key = PCKCompressionCache::make_key(p_data, lzma_options);
+				cached = p_pack_data.compression_cache.load(cache_key, p_data, compressed_data);
+			}
+		}
+		const uint64_t compress_start_usec = OS::get_singleton()->get_ticks_usec();
+		const Error c_err = cached == PCKCompressionCache::MISS ? compress_lzma2(p_data, compressed_data, lzma_options) : OK;
+		const uint64_t compress_elapsed_usec = OS::get_singleton()->get_ticks_usec() - compress_start_usec;
+		if (!cache_key.is_empty()) {
+			if (cached == PCKCompressionCache::MISS && c_err == OK) {
+				p_pack_data.compression_cache.store(cache_key, p_data, compressed_data);
+			}
+			print_verbose(vformat("PCK payload cache: %s status=%s prepare_ms=%d", p_path, cached == PCKCompressionCache::COMPRESSED ? "hit" : (cached == PCKCompressionCache::RAW ? "raw" : "miss"), (OS::get_singleton()->get_ticks_usec() - prepare_start_usec) / 1000ULL));
+		}
+		if (large_imported_payload) {
+			const uint64_t candidate_percent = compressed_data.is_empty() ? 100 : (uint64_t(compressed_data.size()) * 100ULL) / uint64_t(p_data.size());
+			print_verbose(vformat("PCK payload timing: %s compress_ms=%d candidate=%d candidate_percent=%d result=%s", p_path, compress_elapsed_usec / 1000ULL, compressed_data.size(), candidate_percent, c_err == OK ? "ok" : itos(c_err)));
+		}
+		if (c_err == OK && !compressed_data.is_empty() && compressed_data.size() < p_data.size()) {
+			stored_data = &compressed_data;
+			r_entry.lzma2 = true;
+		}
+	}
+
+	const uint64_t start = p_fd->get_position();
+	RETURN_IF_ERROR(_encrypt_and_store_data(p_fd, p_preset, p_path, *stored_data, r_entry.encrypted));
+	r_entry.stored_size = p_fd->get_position() - start;
+	ERR_FAIL_COND_V(r_entry.stored_size < uint64_t(stored_data->size()), ERR_FILE_CANT_WRITE);
+
+	// The directory hash describes the original bytes, independent of the storage method.
+	r_entry.md5.resize(16);
+	RETURN_IF_ERROR(CryptoCore::md5(p_data.ptr(), p_data.size(), r_entry.md5.ptrw()));
+
+	print_verbose(vformat("PCK payload: %s original=%d stored=%d method=%s dict=%dMB threads=%d mode=%s", p_path, p_data.size(), r_entry.stored_size, r_entry.lzma2 ? "LZMA2" : "Store", r_entry.lzma2 ? effective_dict_mb : pck_7zip_dict_mb, pck_7zip_threads, r_entry.lzma2 ? "compressed" : "raw"));
+
+	return OK;
+}
+
 Error EditorExportPlatform::_save_pack_file(const Ref<EditorExportPreset> &p_preset, void *p_userdata, const SaveFileInfo &p_info, const Vector<uint8_t> &p_data) {
 	ERR_FAIL_COND_V_MSG(p_info.file_count < 1, ERR_PARAMETER_RANGE_ERROR, "Must select at least one file to export.");
 
-	PackData *pd = (PackData *)p_userdata;
+	PackData *pd = static_cast<PackData *>(p_userdata);
 
 	const String simplified_path = simplify_path(p_info.path);
 
@@ -446,29 +653,13 @@ Error EditorExportPlatform::_save_pack_file(const Ref<EditorExportPreset> &p_pre
 	}
 
 	SavedData sd;
-	sd.path_utf8 = simplified_path.trim_prefix("res://").utf8();
-	sd.ofs = (pd->use_sparse_pck) ? 0 : pd->f->get_position();
-	sd.size = p_data.size();
 	sd.delta = p_info.delta;
-	RETURN_IF_ERROR(_encrypt_and_store_data(ftmp, p_preset, simplified_path, p_data, sd.encrypted));
-	if (!pd->use_sparse_pck) {
-		ERR_FAIL_COND_V(pd->f->get_position() - sd.ofs < (uint64_t)p_data.size(), ERR_FILE_CANT_WRITE);
-	}
+	RETURN_IF_ERROR(_store_pack_entry(ftmp, p_preset, *pd, simplified_path, p_data, sd));
 
 	if (!pd->use_sparse_pck) {
 		int pad = _get_pad(PCK_PADDING, pd->f->get_position());
 		for (int i = 0; i < pad; i++) {
 			pd->f->store_8(0);
-		}
-	}
-
-	// Store MD5 of original file.
-	{
-		unsigned char hash[16];
-		CryptoCore::md5(p_data.ptr(), p_data.size(), hash);
-		sd.md5.resize(16);
-		for (int i = 0; i < 16; i++) {
-			sd.md5.write[i] = hash[i];
 		}
 	}
 
@@ -495,7 +686,7 @@ Error EditorExportPlatform::_save_pack_patch_file(const Ref<EditorExportPreset> 
 		return OK; // Do nothing if the file hasn't changed.
 	}
 
-	if (!p_preset->is_patch_delta_encoding_enabled()) {
+	if (!p_preset->is_patch_delta_encoding_enabled() || p_data.is_empty()) {
 		return _save_pack_file(p_preset, p_userdata, p_info, p_data);
 	}
 
@@ -2208,6 +2399,7 @@ bool EditorExportPlatform::_encrypt_and_store_directory(Ref<FileAccess> p_fd, Pa
 				}
 				seed = ((seed << 5) + seed) ^ (p_pack_data.file_ofs[i].ofs - p_file_base);
 				seed = ((seed << 5) + seed) ^ p_pack_data.file_ofs[i].size;
+				seed = ((seed << 5) + seed) ^ p_pack_data.file_ofs[i].stored_size;
 			}
 
 			RandomPCG rng = RandomPCG(seed);
@@ -2236,6 +2428,7 @@ bool EditorExportPlatform::_encrypt_and_store_directory(Ref<FileAccess> p_fd, Pa
 
 		fhead->store_64(p_pack_data.file_ofs[i].ofs - p_file_base);
 		fhead->store_64(p_pack_data.file_ofs[i].size); // pay attention here, this is where file is
+		fhead->store_64(p_pack_data.file_ofs[i].stored_size);
 		fhead->store_buffer(p_pack_data.file_ofs[i].md5.ptr(), 16); //also save md5 for file
 		uint32_t flags = 0;
 		if (p_pack_data.file_ofs[i].encrypted) {
@@ -2246,6 +2439,9 @@ bool EditorExportPlatform::_encrypt_and_store_directory(Ref<FileAccess> p_fd, Pa
 		}
 		if (p_pack_data.file_ofs[i].delta) {
 			flags |= PACK_FILE_DELTA;
+		}
+		if (p_pack_data.file_ofs[i].lzma2) {
+			flags |= PACK_FILE_LZMA2;
 		}
 		fhead->store_32(flags);
 	}

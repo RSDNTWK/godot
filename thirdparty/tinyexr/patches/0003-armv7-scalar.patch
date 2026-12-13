@@ -1,0 +1,13 @@
+diff --git a/thirdparty/tinyexr/src/exr_internal.h b/thirdparty/tinyexr/src/exr_internal.h
+--- a/thirdparty/tinyexr/src/exr_internal.h
++++ b/thirdparty/tinyexr/src/exr_internal.h
+@@ -497,7 +497,8 @@
+ #endif
+ 
+ /* Scalar references for the JPH NLT type-3 involution (v<0 -> -v-bias). */
+-#if defined(__ARM_NEON) || defined(__ARM_NEON__)
++/* The conversion kernels require ARMv8 round-to-nearest and FP16 intrinsics. */
++#if defined(__aarch64__) && (defined(__ARM_NEON) || defined(__ARM_NEON__))
+ #define EXR_NEON 1
+ /* NEON half<->float via FCVTL/FCVTN (mirrors the x86 F16C kernels). */
+ void exr_half_to_float_neon(const uint16_t *src, float *dst, size_t count);

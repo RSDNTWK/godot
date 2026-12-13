@@ -34,6 +34,7 @@
 
 #include "core/io/resource_importer.h"
 #include "core/object/class_db.h"
+#include "modules/modules_enabled.gen.h"
 
 #ifdef TOOLS_ENABLED
 #include "resource_importer_mp3.h"

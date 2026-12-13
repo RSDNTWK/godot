@@ -1,0 +1,14 @@
+prefix=C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc
+exec_prefix=${prefix}
+libdir=C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc/lib
+includedir=C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc/include
+
+Name: libavcodec
+Description: FFmpeg codec library
+Version: 63.1.102
+Requires: libswresample >= 7.1.102, libavutil >= 61.1.102
+Requires.private: 
+Conflicts:
+Libs: -L${libdir}  -lavcodec C:/godot/build/hardware-backends-20261115/sdk/windows-x86_64-msvc/deps/lib/libdav1d.a ucrt.lib vcruntime.lib msvcrt.lib ole32.lib user32.lib
+Libs.private: 
+Cflags: -I${includedir}

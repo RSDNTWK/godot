@@ -491,18 +491,21 @@ static Ref<Image> load_from_file_access(Ref<FileAccess> f, Error *r_error) {
 					format = Image::FORMAT_ASTC_4x4;
 					break;
 				case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:
+				case VK_FORMAT_ASTC_4x4_SFLOAT_BLOCK:
 					format = Image::FORMAT_ASTC_4x4_HDR;
 					break;
 				case VK_FORMAT_ASTC_6x6_SRGB_BLOCK:
 					format = Image::FORMAT_ASTC_6x6;
 					break;
 				case VK_FORMAT_ASTC_6x6_UNORM_BLOCK:
+				case VK_FORMAT_ASTC_6x6_SFLOAT_BLOCK:
 					format = Image::FORMAT_ASTC_6x6_HDR;
 					break;
 				case VK_FORMAT_ASTC_8x8_SRGB_BLOCK:
 					format = Image::FORMAT_ASTC_8x8;
 					break;
 				case VK_FORMAT_ASTC_8x8_UNORM_BLOCK:
+				case VK_FORMAT_ASTC_8x8_SFLOAT_BLOCK:
 					format = Image::FORMAT_ASTC_8x8_HDR;
 					break;
 				default:
