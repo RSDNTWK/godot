@@ -2282,7 +2282,7 @@ void RasterizerCanvasGLES3::_bind_canvas_texture(RID p_texture, RSE::CanvasItemT
 	RSE::CanvasItemTextureRepeat repeat = ct->texture_repeat != RSE::CANVAS_ITEM_TEXTURE_REPEAT_DEFAULT ? ct->texture_repeat : p_base_repeat;
 	ERR_FAIL_COND(repeat == RSE::CANVAS_ITEM_TEXTURE_REPEAT_DEFAULT);
 
-	GLES3::Texture *texture = texture_storage->get_texture(ct->diffuse);
+	GLES3::Texture *texture = t ? t : texture_storage->get_texture(ct->diffuse);
 
 	if (!texture) {
 		GLES3::Texture *tex = texture_storage->get_texture(texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_WHITE));
@@ -2343,10 +2343,10 @@ void RasterizerCanvasGLES3::_prepare_canvas_texture(RID p_texture, RSE::CanvasIt
 	GLES3::Texture *t = texture_storage->get_texture(p_texture);
 
 	if (t) {
-		//regular texture
+		// get_texture() resolves proxies. The cached canvas state belongs to the backing texture,
+		// so it must not retain a proxy that can point elsewhere or be freed on replay.
 		if (!t->canvas_texture) {
 			t->canvas_texture = memnew(GLES3::CanvasTexture);
-			t->canvas_texture->diffuse = p_texture;
 		}
 
 		ct = t->canvas_texture;
@@ -2360,19 +2360,14 @@ void RasterizerCanvasGLES3::_prepare_canvas_texture(RID p_texture, RSE::CanvasIt
 		return;
 	}
 
-	GLES3::Texture *texture = texture_storage->get_texture(ct->diffuse);
+	GLES3::Texture *texture = t ? t : texture_storage->get_texture(ct->diffuse);
 	Size2i size_cache;
 
 	// Cache default white resource ID.
 	const RID default_texture_id = texture_storage->texture_gl_get_default(GLES3::DEFAULT_GL_TEXTURE_WHITE);
 
-	// If no texture is assigned, assign default white.
-	if (!texture) {
-		ct->diffuse = default_texture_id;
-	}
-
 	// Enforce a 1x1 size if default white texture.
-	size_cache = ct->diffuse == default_texture_id ? Size2i(1, 1) : Size2i(texture->width, texture->height);
+	size_cache = !texture || ct->diffuse == default_texture_id ? Size2i(1, 1) : Size2i(texture->width, texture->height);
 
 	GLES3::Texture *normal_map = texture_storage->get_texture(ct->normal_map);
 

@@ -43,6 +43,17 @@ import androidx.core.splashscreen.SplashScreen;
  * Feel free to extend and modify this class for your custom logic.
  */
 public class GodotApp extends GodotActivity {
+	private ImeCutoutHeader imeHeader;
+
+	@Override
+	protected void onDestroy() {
+		if (imeHeader != null) {
+			imeHeader.detach();
+			imeHeader = null;
+		}
+		super.onDestroy();
+	}
+
 	private final Runnable updateWindowAppearance = () -> {
 		Godot godot = getGodot();
 		if (godot != null) {
@@ -74,6 +85,11 @@ public class GodotApp extends GodotActivity {
 	public void onGodotMainLoopStarted() {
 		super.onGodotMainLoopStarted();
 		runOnUiThread(updateWindowAppearance);
+		runOnUiThread(() -> {
+			if (!isDestroyed() && imeHeader == null) {
+				imeHeader = ImeCutoutHeader.attach(this);
+			}
+		});
 	}
 
 	@Override
